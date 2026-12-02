@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<title>Entropy Defense</title>
+<title>Entropilis</title>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Entropy">
+<meta name="apple-mobile-web-app-title" content="Entropilis">
 <meta name="theme-color" content="#020803">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" href="icon-192.png">
@@ -85,6 +85,9 @@ h2{font-size:34px;font-weight:400;margin:0;text-shadow:0 0 8px rgba(57,255,106,.
 .warn{color:var(--amber);font-size:20px}
 .ok{color:var(--g);font-size:20px}
 .msg{min-height:22px;color:var(--red);font-size:20px}
+.segs{font-size:26px;letter-spacing:1px;word-break:break-all;margin:2px 0 4px}.segs span{padding:0 1px}
+.segs .rand{color:#d8ffe2}.segs .word{background:rgba(255,176,0,.22);color:var(--amber)}.segs .seq,.segs .kb,.segs .rep{background:rgba(56,232,255,.18);color:var(--cyan)}.segs .year{background:rgba(255,59,209,.2);color:var(--mag)}
+.lesson{font-size:19px;color:#9fe8b2;border-left:2px solid var(--amber);padding-left:8px}
 .note{font-size:17px;color:#2f7a45;text-align:center;margin:0}
 #encrypt{justify-content:center}
 #encText{font-size:clamp(30px,9vw,54px);letter-spacing:3px;text-align:center;word-break:break-all;min-height:64px;text-shadow:0 0 10px var(--g)}
@@ -128,6 +131,12 @@ body.playing #bar{display:grid}
 .mock .in{border:1px solid var(--g3);padding:2px 6px;min-height:26px;color:#e6ffe9}
 .chk{font-size:22px;width:90%;text-align:left}.chk div{opacity:0;transition:opacity .4s;margin:3px 0}.chk div.in{opacity:1}
 .hbar{height:16px;background:var(--g);box-shadow:0 0 8px var(--g);transition:width .25s;width:0}
+#dlg{position:fixed;left:10px;right:10px;bottom:calc(var(--sab) + 76px);z-index:24;display:none;flex-direction:column;gap:8px;max-width:520px;margin:0 auto;background:rgba(2,12,5,.96);border:1px solid var(--g);padding:12px 14px;box-shadow:0 0 22px rgba(57,255,106,.3)}
+#dlg.on{display:flex}#dlg.foe{border-color:var(--red);box-shadow:0 0 22px rgba(255,59,92,.35)}
+#dlg .dhead{display:flex;justify-content:space-between;font-size:20px;letter-spacing:1px}
+#dTxt{font-size:22px;color:#e6ffe9;min-height:78px;line-height:1.15}
+#dlg .btn{font-size:20px;min-height:42px}
+#cutWho{font-size:19px;letter-spacing:1px;margin:0}
 #coach{position:fixed;inset:0;z-index:25;display:none;pointer-events:none}
 #coach .blk,#coach .catch,#coach .tip{pointer-events:auto}
 #coach.on{display:block}
@@ -148,11 +157,11 @@ body.playing #bar{display:grid}
 <div id="probe"></div><div id="probe2"></div>
 
 <section class="screen on" id="menu"><div class="wrap">
-  <div><h1>ENTROPY<span>//</span><br>DEFENSE</h1><p class="sub">&gt; your password is the only wall left_</p></div>
+  <div><p class="sub amber" style="font-size:18px;letter-spacing:2px">CITY DEFENSE GRID</p><h1>ENTROP<span>/</span>ILIS</h1><p class="sub">&gt; the last city that runs on randomness_</p></div>
   <div class="panel bank"><span class="dim">CREDITS</span><b id="mCred">0</b><span id="mInfo" class="dim" style="width:100%;font-size:19px"></span></div>
   <div id="levels" class="wrap"></div>
   <div class="row"><button class="btn amber" id="mShop">UPGRADES</button></div>
-  <div class="panel" style="font-size:19px;color:#9fe8b2">HOW IT WORKS: type a password and encrypt it. Its entropy, in bits, becomes your shield's health. Towers on the shield fire automatically. During a run, kills earn ◇ cycles: spend them on the bar at the bottom. After a run, spend ◈ credits on permanent upgrades. Survive every wave for ★, then score high in ENDLESS for ★★ and ★★★. Every ★ adds +10% to all credits.</div>
+  <div class="panel" style="font-size:19px;color:#9fe8b2">WARDEN'S BRIEF: Maxwell's Syndicate is taking Entropilis district by district. Type a password to power the Dome. Its entropy, in bits, becomes your shield's health. Attack drones that reach the Dome latch on and drain bits until your towers shoot them down. Each district ends with a lieutenant boss. During a run, kills earn ◇ cycles: spend them on the bar at the bottom. After a run, spend ◈ credits on permanent upgrades. Survive every wave for ★, then score high in ENDLESS for ★★ and ★★★. Every ★ adds +10% to all credits.</div>
   <div class="row"><button class="btn ghost" id="mTut">REPLAY TUTORIAL</button></div>
   <div class="row"><button class="btn ghost" id="mSound">SOUND: ON</button><button class="btn ghost" id="mReset">RESET SAVE</button></div>
 </div></section>
@@ -172,12 +181,12 @@ body.playing #bar{display:grid}
     <div class="stat"><span>LENGTH</span><b id="cLen"></b></div>
     <div class="stat" style="align-items:center;margin:6px 0"><span>CHARSET</span><div class="chips" id="cChips"></div></div>
     <div class="stat"><span>POOL SIZE</span><b id="cPool"></b></div>
-    <div id="cHp"><div class="stat" style="margin-top:6px"><span>ENTROPY = SHIELD HP</span><b><span id="cBits"></span> BITS</b></div>
+    <div id="cHp"><div class="stat" style="margin-top:6px"><span>GUESSABLE ENTROPY = SHIELD HP</span><b><span id="cBits"></span> BITS</b></div>
     <div class="meter"><i id="cMeter"></i></div></div>
     <div id="cInfo"><div style="margin-top:8px;font-size:20px"><div class="dim" id="cGps"></div><div id="cCrack" style="font-size:28px;color:#d8ffe2"></div></div>
     <div id="cWarn" style="margin-top:8px"></div></div>
   </div>
-  <div class="row"><button class="btn" id="deploy">ENCRYPT &amp; DEPLOY</button></div>
+  <div class="row"><button class="btn ghost" id="cGen" style="flex:none;display:none">GENERATE</button><button class="btn" id="deploy">ENCRYPT &amp; DEPLOY</button></div>
   <div class="row"><button class="btn ghost" id="cShop">UPGRADES</button><button class="btn ghost" id="cBack">MENU</button></div>
   <p class="note">This is a game. Don't type a password you actually use.</p>
 </div></section>
@@ -191,6 +200,7 @@ body.playing #bar{display:grid}
   <div class="cuthead"><span id="cutHead"></span><span class="dots" id="cutDots"></span></div>
   <div class="cutvis" id="cutVis"></div>
   <h2 id="cutTitle"></h2>
+  <p id="cutWho"></p>
   <p id="cutText"></p>
   <div class="row"><button class="btn ghost" id="cutSkip" style="flex:none">SKIP</button><button class="btn" id="cutNext">NEXT ▸</button></div>
 </div></section>
@@ -202,6 +212,7 @@ body.playing #bar{display:grid}
   <button data-r="dmg"></button><button data-r="rate"></button><button data-r="range"></button><button data-r="patch"></button>
   <button id="spd" aria-label="Game speed">1×</button>
 </div>
+<div id="dlg" role="dialog" aria-live="polite"><div class="dhead"><span id="dWho"></span><span class="dim" id="dNum"></span></div><div id="dTxt"></div><div class="row"><button class="btn ghost" id="dSkip" style="flex:none">SKIP</button><button class="btn" id="dNext">NEXT ▸</button></div></div>
 <div id="coach"></div>
 <div id="toast"></div>
 <div class="crt"></div>
@@ -215,19 +226,21 @@ const pad=n=>String(n).padStart(2,'0');
 
 /* ---------- data ---------- */
 const LEVELS=[
- {name:'BRUTE FORCE',desc:'Raw guessing at 10 billion tries a second. Only bits stop them.',mix:{brute:1},waves:10,gps:1e10,t2:12000,t3:24000},
- {name:'DICTIONARY',desc:'Wordlists and botnet swarms. Words or patterns in your password take 3× damage.',mix:{brute:.35,dict:.45,botnet:.2},waves:12,gps:1e10,t2:22000,t3:45000},
- {name:'RAINBOW TABLE',desc:'Precomputed hashes hit very hard. SALT cuts their damage by 80%.',mix:{brute:.25,dict:.25,botnet:.15,rainbow:.35},waves:12,gps:1e11,t2:40000,t3:80000},
- {name:'PHISHING',desc:'Hooks ignore entropy and steal 15% of your shield. Only 2FA blocks them.',mix:{brute:.25,dict:.2,botnet:.15,rainbow:.15,phish:.25},waves:14,gps:1e11,t2:60000,t3:120000},
- {name:'GPU FARM',desc:'Everything at once, faster. A GPU boss every 3rd wave.',mix:{brute:.25,dict:.2,botnet:.2,rainbow:.2,phish:.15},waves:15,gps:1e13,boss:true,t2:90000,t3:180000},
+ {name:'BRUTE FORCE',dist:'THE GATE',desc:'The Grinder\'s drones try every combination in order. Only bits slow them down.',mix:{brute:1},waves:8,gps:1e10,boss:'grinder',t2:12000,t3:24000},
+ {name:'DICTIONARY',dist:'THE ARCHIVE',desc:'Lexicon tries leaked passwords and words first. Words and patterns are cheap to guess.',mix:{brute:.35,dict:.4,botnet:.15,stuff:.1},waves:10,gps:1e10,boss:'lexicon',t2:22000,t3:45000},
+ {name:'RAINBOW TABLE',dist:'THE VAULTS',desc:'Precomputed lookups shrug off your towers. SALT or a long password forces them back to brute force.',mix:{brute:.25,dict:.2,botnet:.15,rainbow:.3,stuff:.1},waves:10,gps:1e11,table:9,boss:'prism',t2:40000,t3:80000},
+ {name:'PHISHING',dist:'THE HARBOR',desc:'Hooks skip your bits and steal shield outright. 2FA stops hooks, but only a SECURITY KEY stops proxies.',mix:{brute:.2,dict:.2,botnet:.1,rainbow:.15,phish:.2,proxy:.05,stuff:.1},waves:12,gps:1e11,table:10,boss:'angler',t2:60000,t3:120000},
+ {name:'GPU FARM',dist:'THE FOUNDRY',desc:'Everything at once, faster, with a GPU rig every 3rd wave. Maxwell waits at the end.',mix:{brute:.25,dict:.15,botnet:.15,rainbow:.15,phish:.1,proxy:.05,stuff:.15},waves:12,gps:1e13,table:12,rigs:true,boss:'maxwell',t2:90000,t3:180000},
 ];
 const SHIP={
  brute:{hp:2,spd:.075,dmg:4,pts:10,r:13,col:'#ff3b5c',name:'BRUTE'},
  dict:{hp:3,spd:.085,dmg:3,pts:14,r:14,col:'#ffb000',name:'DICT'},
  bot:{hp:.8,spd:.11,dmg:1.5,pts:4,r:7,col:'#ff8a3b',name:'BOT'},
- rainbow:{hp:5,spd:.07,dmg:9,pts:24,r:14,col:'rainbow',name:'RAINBOW'},
+ rainbow:{hp:5,spd:.07,dmg:5,pts:24,r:14,col:'rainbow',name:'RAINBOW'},
  phish:{hp:1.6,spd:.13,dmg:0,pts:18,r:13,col:'#38e8ff',name:'PHISH'},
- gpu:{hp:60,spd:.035,dmg:30,pts:300,r:30,col:'#ff3bd1',name:'GPU'},
+ stuff:{hp:2.2,spd:.09,dmg:0,pts:14,r:12,col:'#c8ff3b',name:'STUFFER'},
+ proxy:{hp:2.6,spd:.115,dmg:0,pts:26,r:14,col:'#3b8cff',name:'PROXY'},
+ gpu:{hp:40,spd:.035,dmg:8,pts:300,r:28,col:'#ff3bd1',name:'GPU RIG'},
 };
 const TOWERS=[
  {id:'fw',name:'FIREWALL',kind:'beam',ang:-90,dmg:1,rate:1.5,range:1.35,col:'#39ff6a',unlock:0,lb:90,desc:'Rapid laser. Hits the ship closest to your core.'},
@@ -249,9 +262,11 @@ const UPG=[
  {id:'digits',tab:'pass',name:'UNLOCK 0-9',max:1,cost:()=>150,d:()=>'Adds digits to your keyboard (+10 pool)'},
  {id:'upper',tab:'pass',name:'UNLOCK A-Z',max:1,cost:()=>450,d:()=>'Adds capitals (+26 pool)'},
  {id:'symbols',tab:'pass',name:'UNLOCK !@#$',max:1,cost:()=>1400,d:()=>'Adds 32 symbols. The big one.'},
- {id:'stretch',tab:'pass',name:'KEY STRETCHING',max:10,cost:n=>Math.round(220*1.65**n),d:(l,m)=>`Hashing slows crackers: take ${l*4}%${m?'':' → '+(l+1)*4+'%'} less damage`},
- {id:'salt',tab:'pass',name:'SALT',max:1,cost:()=>1800,d:()=>'Rainbow table hits deal 80% less',hint:'Needed for level 03'},
- {id:'tfa',tab:'pass',name:'2FA TOKENS',max:6,cost:n=>Math.round(700*1.8**n),d:(l,m)=>`Block ${l}${m?'':' → '+(l+1)} phishing hooks per wave`,hint:'Needed for level 04'},
+ {id:'salt',tab:'pass',name:'SALT',max:1,cost:()=>1500,req:2,d:()=>'Random data mixed into every hash. Rainbow drones split into slower brute-force drones before they reach the Dome.',hint:'Prism\'s tables cover short unsalted passwords'},
+ {id:'tfa',tab:'pass',name:'2FA CODES',max:6,cost:n=>Math.round(600*1.8**n),req:3,d:(l,m)=>`One-time codes block ${l}${m?'':' → '+(l+1)} PHISH hooks per wave. Proxies relay codes, so they get through.`,hint:'Needed in The Harbor'},
+ {id:'fido',tab:'pass',name:'SECURITY KEY',max:1,cost:()=>3000,req:3,d:()=>'Phishing-resistant hardware key: it checks the site\'s real address, so PROXY hooks are blocked every time.'},
+ {id:'stretch',tab:'pass',name:'KEY STRETCHING',max:10,cost:n=>Math.round(220*1.65**n),req:4,d:(l,m)=>`bcrypt/Argon2 make every guess slow: drain −${l*4}%${m?'':' → −'+(l+1)*4+'%'}. GPU rigs and Maxwell −${l*7}%.`},
+ {id:'vault',tab:'pass',name:'PASSWORD VAULT',max:1,cost:()=>2500,req:4,d:()=>'A password manager. Adds GENERATE: a random password at your max length, from every set you own.'},
  {id:'rekey',tab:'pass',name:'RE-KEY',max:8,cost:n=>Math.round(160*1.6**n),d:(l,m)=>`Restore ${regenPct(l)}%${m?'':' → '+regenPct(l+1)+'%'} shield between waves`},
  {id:'backup',tab:'pass',name:'OFFSITE BACKUP',max:3,cost:n=>Math.round(900*2**n),d:(l,m)=>l?`Once per run, a lethal hit restores ${Math.round(backupPct(l)*100)}%${m?'':' → '+Math.round(backupPct(l+1)*100)+'%'} shield`:'Once per run, cheat death with a shield restore'},
  {id:'range',tab:'sys',name:'SIGNAL BOOST',max:10,cost:n=>Math.round(150*1.6**n),d:(l,m)=>`All tower range +${l*7}%${m?'':' → +'+(l+1)*7+'%'}. Shorter range means less time shooting.`},
@@ -268,18 +283,24 @@ const RUN=[
  {id:'range',label:'RANGE',max:10,cost:n=>Math.round(25*1.45**n)},
  {id:'patch',label:'PATCH',max:99,cost:n=>Math.round(40*1.5**n)},
 ];
-const WORDS=['password','iloveyou','sunshine','princess','football','baseball','computer','internet','whatever','superman','welcome','letmein','freedom','trustno','michael','charlie','diamond','thunder','monkey','dragon','master','qwerty','shadow','secret','hacker','matrix','batman','summer','winter','spring','autumn','cookie','cheese','hunter','killer','flower','google','player','jordan','hockey','ranger','orange','purple','banana','cherry','silver','golden','mother','father','sister','family','friend','access','private','admin','login','hello','money','pizza','ninja','angel','apple','tiger','lucky','ginger','soccer','gamer','green','black','happy','pass','love','test','user','root','star','game','baby','blue','pink','god','cat','dog','red','sun','sky'];
+const WORDS=['123456','password','12345678','qwerty','123456789','12345','1234','111111','1234567','dragon','123123','baseball','abc123','football','monkey','letmein','696969','shadow','master','666666','qwertyuiop','123321','mustang','1234567890','michael','654321','superman','1qaz2wsx','7777777','121212','000000','qazwsx','123qwe','killer','trustno1','jordan','jennifer','zxcvbnm','asdfgh','hunter','buster','soccer','harley','batman','andrew','tigger','sunshine','iloveyou','2000','charlie','robert','thomas','hockey','ranger','daniel','starwars','112233','george','computer','michelle','jessica','pepper','1111','zxcvbn','555555','11111111','131313','freedom','777777','pass','maggie','159753','aaaaaa','ginger','princess','joshua','cheese','amanda','summer','love','ashley','nicole','chelsea','matthew','access','yankees','987654321','dallas','austin','thunder','taylor','matrix','welcome','admin','login','hello','money','secret','winter','spring','autumn','cookie','flower','google','player','orange','purple','banana','cherry','silver','golden','mother','father','sister','family','friend','private','pizza','ninja','angel','apple','tiger','lucky','gamer','green','black','happy','test','user','root','star','game','baby','blue','pink','whatever','internet','diamond','merlin','hacker','cowboy','coffee','guitar','dakota','dog','cat','god','sun','sky','red'];
 const LEET={'0':'o','1':'i','3':'e','4':'a','5':'s','7':'t','@':'a','$':'s','!':'i','8':'b','9':'g'};
 
 /* ---------- save ---------- */
 const KEY='entropy_defense_v2';
-const fresh=()=>({credits:0,upg:Object.fromEntries(UPG.map(u=>[u.id,0])),tw:{fw:1,pf:0,tp:0,ids:0,ks:0},levels:LEVELS.map(()=>({cleared:false,best:0})),lastSeen:Date.now(),sound:true,speed:1,tut:{},seen:[],seenShip:{}});
+const fresh=()=>({credits:0,upg:Object.fromEntries(UPG.map(u=>[u.id,0])),tw:{fw:1,pf:0,tp:0,ids:0,ks:0},levels:LEVELS.map(()=>({cleared:false,best:0})),lastSeen:Date.now(),sound:true,speed:1,tut:{},seen:[],seenShip:{},leaked:[],bossSeen:{},lore:2});
 let S=fresh();
 try{let r=JSON.parse(localStorage.getItem(KEY)||'null');
  if(!r){const o=JSON.parse(localStorage.getItem('entropy_defense_v1')||'null');if(o){r={credits:o.credits||0,upg:{},levels:(o.levels||[]).map(l=>({cleared:!!l.cleared,best:0})),lastSeen:o.lastSeen,sound:o.sound};['len','digits','upper','symbols','rekey','salt','tfa','miner'].forEach(k=>{if(o.upg&&o.upg[k])r.upg[k]=Math.min(o.upg[k],UPG.find(u=>u.id===k).max)})}}
- if(r){const f=fresh();S={...f,...r,upg:{...f.upg,...(r.upg||{})},tw:{...f.tw,...(r.tw||{})}};S.levels=LEVELS.map((_,i)=>({cleared:false,best:0,...((r.levels||[])[i]||{})}))}}catch(e){}
+ if(r){const f=fresh();S={...f,...r,upg:{...f.upg,...(r.upg||{})},tw:{...f.tw,...(r.tw||{})}};S.levels=LEVELS.map((_,i)=>({cleared:false,best:0,...((r.levels||[])[i]||{})}));
+  if(r.lore!==2){S.seen=[];S.seenShip={};S.bossSeen={};S.lore=2}
+  if(!Array.isArray(S.leaked))S.leaked=[]}}catch(e){}
 const save=()=>{S.lastSeen=Date.now();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
 const maxLen=()=>6+S.upg.len;
+const pwHash=pw=>{let h=2166136261;for(const c of 'ent:'+pw){h^=c.charCodeAt(0);h=Math.imul(h,16777619)>>>0}return h.toString(36)};
+const isLeaked=pw=>S.leaked.includes(pwHash(pw));
+const tableLen=()=>LEVELS[G.level].table||9;
+const rainbowBroken=()=>S.upg.salt>0||G.pw.length>tableLen();
 const unlocked=i=>i===0||S.levels[i-1].cleared;
 const stars=i=>{const l=S.levels[i];if(!l.cleared)return 0;return 1+(l.best>=LEVELS[i].t2)+(l.best>=LEVELS[i].t3)};
 const totalStars=()=>LEVELS.reduce((a,_,i)=>a+stars(i),0);
@@ -303,20 +324,23 @@ const buzz=ms=>{try{navigator.vibrate&&navigator.vibrate(ms)}catch(e){}};
 
 /* ---------- analysis ---------- */
 const cls=c=>/[a-z]/.test(c)?'a':/[0-9]/.test(c)?'d':'s';
-function patterns(pw){
- const f=[],low=pw.toLowerCase(),norm=[...low].map(c=>LEET[c]||c).join(''),seen=[];
- for(const w of WORDS){let i=norm.indexOf(w);if(i<0)i=low.indexOf(w);if(i>=0&&!seen.some(s=>s.includes(w))){seen.push(w);f.push(`word "${pw.substr(i,w.length)}"`)}}
- let i=0;while(i<low.length-2){const d=low.charCodeAt(i+1)-low.charCodeAt(i);if((d===1||d===-1)&&cls(low[i])===cls(low[i+1])){let j=i+2;while(j<low.length&&low.charCodeAt(j)-low.charCodeAt(j-1)===d&&cls(low[j])===cls(low[i]))j++;if(j-i>=3){f.push(`sequence "${pw.slice(i,j)}"`);i=j;continue}}i++}
- for(const r of['qwertyuiop','asdfghjkl','zxcvbnm']){for(let k=0;k+4<=r.length;k++){const s=r.substr(k,4);if(low.includes(s)||low.includes([...s].reverse().join(''))){f.push(`keyboard row "${s}"`);break}}}
- (pw.match(/(.)\1\1+/g)||[]).forEach(m=>f.push(`repeat "${m}"`));
- (pw.match(/(19|20)\d\d/g)||[]).forEach(m=>f.push(`year "${m}"`));
- return[...new Set(f)].slice(0,4);
-}
+// Guess-based entropy: the cheapest way an attacker could guess each part (like zxcvbn, much simpler).
 function analyze(pw){
  let pool=0;const used={};SETS.forEach(s=>{if(s.re.test(pw)){pool+=s.size;used[s.id]=1}});
- const per=pool?Math.log2(pool):0,cnt={};let bits=0;
- for(const c of pw){cnt[c]=(cnt[c]||0)+1;bits+=per/cnt[c]}
- const flags=patterns(pw);return{bits,pool,used,flags,weak:flags.length>0};
+ const per=pool?Math.log2(pool):0,n=pw.length,naive=n*per,low=pw.toLowerCase(),norm=[...low].map(c=>LEET[c]||c).join(''),M=[];
+ const add=(i,j,bits,kind,label)=>M.push({i,j,bits,kind,label,s:pw.slice(i,j)});
+ WORDS.forEach((w,r)=>{for(const src of[low,norm]){let k=src.indexOf(w);while(k>=0){const seg=pw.slice(k,k+w.length),up=(seg.match(/[A-Z]/g)||[]).length;let b=Math.log2(r+2),lt=0;
+   if(up)b+=(up===1&&/[A-Z]/.test(seg[0]))||up===seg.length?1:up;for(let q=0;q<w.length;q++)if(low[k+q]!==w[q])lt++;b+=lt;
+   add(k,k+w.length,b,'word',`${lt?'l33t ':''}word "${seg}" (#${r+1} on leaked lists)`);k=src.indexOf(w,k+1)}}});
+ for(let i=0;i<n-2;){const d=low.charCodeAt(i+1)-low.charCodeAt(i);if((d===1||d===-1)&&cls(low[i])===cls(low[i+1])){let j=i+2;while(j<n&&low.charCodeAt(j)-low.charCodeAt(j-1)===d&&cls(low[j])===cls(low[i]))j++;
+   if(j-i>=3){add(i,j,Math.log2(cls(low[i])==='d'?10:26)+Math.log2(j-i)+1,'seq',`sequence "${pw.slice(i,j)}"`);i=j;continue}}i++}
+ for(const r of['qwertyuiop','asdfghjkl','zxcvbnm','1234567890']){for(const row of[r,[...r].reverse().join('')])for(let k=0;k+4<=row.length;k++)for(let L=row.length-k;L>=4;L--){const sub=row.substr(k,L);let at=low.indexOf(sub);if(at>=0){add(at,at+L,5+Math.log2(L),'kb',`keyboard walk "${pw.substr(at,L)}"`);break}}}
+ const re=/(.)\1\1+/g;let m;while((m=re.exec(pw)))add(m.index,m.index+m[0].length,per+Math.log2(m[0].length),'rep',`repeat "${m[0]}"`);
+ const ry=/(19|20)\d\d/g;while((m=ry.exec(pw)))add(m.index,m.index+4,6.9,'year',`year "${m[0]}"`);
+ const best=[0],from=[null];for(let j=1;j<=n;j++){best[j]=best[j-1]+per;from[j]=null;for(const x of M)if(x.j===j&&best[x.i]+x.bits<best[j]){best[j]=best[x.i]+x.bits;from[j]=x}}
+ const segs=[];for(let j=n;j>0;){const x=from[j];if(x){segs.unshift(x);j=x.i}else{const l=segs[0];if(l&&l.kind==='rand'&&l.i===j){l.i--;l.s=pw.slice(l.i,l.j);l.bits+=per}else segs.unshift({i:j-1,j,bits:per,kind:'rand',s:pw[j-1]});j--}}
+ const pats=segs.filter(x=>x.kind!=='rand'),flags=pats.map(x=>x.label).slice(0,4);
+ return{bits:Math.min(naive,best[n]||0),naive,pool,used,flags,segs,weak:pats.some(x=>x.j-x.i>=4)};
 }
 function allowed(c){const k=c.charCodeAt(0);if(c.length!==1||k<33||k>126)return false;for(const s of SETS)if(s.re.test(c))return s.un();return false}
 function fmtTime(s){if(!isFinite(s))return'forever';if(s<1)return'instantly';let v=s;for(const[n,k]of[['sec',60],['min',60],['hours',24],['days',365.25]]){if(v<k)return`${v.toFixed(v<10?1:0)} ${n}`;v/=k}
@@ -333,8 +357,8 @@ function renderMenu(){
  $('mCred').textContent='◈ '+fmt(S.credits);
  const r=mineRate();$('mInfo').textContent=`★ ${totalStars()}/15 · credits ×${mult().toFixed(1)}${r?` · mining +${r.toFixed(1)}/s`:''}`;
  $('levels').innerHTML=LEVELS.map((L,i)=>{const un=unlocked(i),lv=S.levels[i];
-  return`<div class="panel lvl ${un?'':'locked'}"><div class="num">${pad(i+1)}</div><div class="lname">${L.name}</div><div class="stars">${starStr(stars(i))}</div>
-  <p>${un?L.desc+(lv.cleared?`<br><span class="amber">ENDLESS: ★★ at ${fmt(L.t2)} · ★★★ at ${fmt(L.t3)}${lv.best?` · best ${fmt(lv.best)}`:''}</span>`:` Survive ${L.waves} waves.`):'LOCKED. Clear level '+pad(i)+' to unlock.'}</p>
+  return`<div class="panel lvl ${un?'':'locked'}"><div class="num">${pad(i+1)}</div><div class="lname">${L.dist}</div><div class="stars">${starStr(stars(i))}</div>
+  <p>${un?`<span class="amber">${L.name}.</span> `+L.desc+(lv.cleared?`<br><span class="amber">ENDLESS: ★★ at ${fmt(L.t2)} · ★★★ at ${fmt(L.t3)}${lv.best?` · best ${fmt(lv.best)}`:''}</span>`:` Survive ${L.waves} waves, then defeat ${BOSSES[L.boss].name}.`):`LOCKED. Secure ${LEVELS[i-1].dist} first.`}</p>
   ${un?`<div class="row"><button class="btn" data-p="${i}" data-e="0">${lv.cleared?'REPLAY':'PLAY'}</button><button class="btn ghost" data-p="${i}" data-e="1" ${lv.cleared?'':'disabled'}>ENDLESS</button>${S.seen[i]?`<button class="btn ghost" data-intel="${i}" style="flex:none">INTEL</button>`:''}</div>`:''}</div>`}).join('');
  $('mSound').textContent='SOUND: '+(S.sound?'ON':'OFF');
 }
@@ -357,6 +381,7 @@ function renderShop(){
   <div class="idesc">${t.desc}</div><div class="idesc" style="color:${t.col}">${twLine(t,Math.max(1,lv))}${lv&&!m?` → ${twLine(t,lv+1).replace(/^[A-Za-z]+ /,'')}`:''}</div></div>
   <button class="btn buy" data-tw="${t.id}" ${m||S.credits<c?'disabled':''}>${m?'MAX':(lv?'':'UNLOCK<br>')+'◈'+fmt(c)}</button></div>`}).join('');
  else h=UPG.filter(u=>u.tab===tab).map(u=>{const l=S.upg[u.id],m=l>=u.max,c=m?0:u.cost(l);
+  if(u.req!=null&&!l&&!unlocked(u.req))return`<div class="panel item" style="opacity:.55"><div><div class="iname">▒▒▒▒▒▒ CLASSIFIED</div><div class="idesc">Countermeasure intel arrives when you reach ${LEVELS[u.req].dist} (level ${pad(u.req+1)}).</div></div><button class="btn" disabled>LOCKED</button></div>`;
   return`<div class="panel item"><div><div class="iname">${u.name}<span class="tag">${u.max>1?`LV ${l}/${u.max}`:(l?'OWNED':'')}</span></div>${u.max>1?pips(l,u.max):''}<div class="idesc">${u.d(l,m)}</div>${u.hint&&!l?`<div class="ihint">${u.hint}</div>`:''}</div>
   <button class="btn buy" data-b="${u.id}" ${m||S.credits<c?'disabled':''}>${m?'MAX':'◈'+fmt(c)}</button></div>`}).join('');
  $('shopList').innerHTML=h;
@@ -372,7 +397,7 @@ $('sBack').onclick=()=>{if(shopReturn==='compose'){$('pw').maxLength=maxLen();up
 const G={active:false};
 function openCompose(i,endless){
  G.level=i;G.endless=endless;const L=LEVELS[i];
- $('cTitle').textContent=`LEVEL ${pad(i+1)} :: ${L.name}${endless?' :: ENDLESS':` :: SURVIVE ${L.waves} WAVES`}`;
+ $('cTitle').textContent=`${pad(i+1)} ${L.dist} :: ${L.name}${endless?' :: ENDLESS':` :: SURVIVE ${L.waves} WAVES`}`;
  const p=$('pw');p.maxLength=maxLen();p.value=[...lastPw].filter(allowed).join('').slice(0,maxLen());
  $('cMsg').textContent='';updateCompose();show('compose');
  if(!S.tut.compose)setTimeout(()=>coach(TUT_COMPOSE,()=>{S.tut.compose=1;save();try{p.focus()}catch(e){}}),250);else setTimeout(()=>{try{p.focus()}catch(e){}},50);
@@ -385,10 +410,11 @@ function updateCompose(){
  $('cMeter').style.width=Math.min(100,a.bits/130*100)+'%';
  $('cGps').textContent=`TIME TO CRACK @ ${gpsLabel(L.gps)} guesses/s`;
  $('cCrack').textContent=pw?fmtTime(2**a.bits/2/L.gps):'—';
- let w=a.flags.map(f=>`<div class="warn">⚠ ${esc(f)}</div>`).join('');
- if(a.weak)w+=`<div class="warn">${G.level>=1?'Dictionary ships will deal 3× damage.':'Fine for now. Dictionary ships (level 02) punish this.'}</div>`;
- else if(pw.length>=4)w='<div class="ok">✓ NO PATTERNS DETECTED</div>';
- $('cWarn').innerHTML=w;$('deploy').disabled=!pw.length;
+ let w='';
+ if(pw&&a.segs.some(x=>x.kind!=='rand'))w+=`<div class="segs">${a.segs.map(x=>`<span class="${x.kind}">${esc(x.s)}</span>`).join('')}</div>`+a.segs.filter(x=>x.kind!=='rand').slice(0,4).map(x=>`<div class="warn">⚠ ${esc(x.label)}: ${x.bits.toFixed(1)} bits</div>`).join('')+`<div class="warn">Patterns cut ${(a.naive-a.bits).toFixed(1)} bits.${a.weak&&G.level>=1?' Dictionary drones drain 2×.':''}</div>`;
+ else if(pw.length>=4)w='<div class="ok">✓ NO WORDS OR PATTERNS FOUND</div>';
+ if(pw&&isLeaked(pw))w+='<div class="warn" style="color:var(--red)">⚠ CRACKED IN AN EARLIER BREACH. Stuffer drones will try it first. Never reuse a cracked password.</div>';
+ $('cWarn').innerHTML=w;$('deploy').disabled=!pw.length;$('cGen').style.display=S.upg.vault?'':'none';
 }
 let msgT;
 $('pw').addEventListener('input',e=>{const v=e.target.value;let out='',bad=null;for(const c of v){if(allowed(c))out+=c;else bad=c}
@@ -399,6 +425,7 @@ $('pw').addEventListener('input',e=>{const v=e.target.value;let out='',bad=null;
  if(out.length>=maxLen()){$('cMsg').textContent=`MAX LENGTH ${maxLen()}. Buy +1 MAX LENGTH for more.`;clearTimeout(msgT);msgT=setTimeout(()=>$('cMsg').textContent='',2200)}
  sfx('key');updateCompose()});
 $('pw').addEventListener('keydown',e=>{if(e.key==='Enter'&&$('pw').value){e.preventDefault();$('deploy').click()}});
+$('cGen').onclick=()=>{const cs=[];for(let c=33;c<127;c++){const ch=String.fromCharCode(c);if(allowed(ch))cs.push(ch)}const r=new Uint32Array(maxLen());crypto.getRandomValues(r);$('pw').value=[...r].map(x=>cs[x%cs.length]).join('');sfx('buy');updateCompose()};
 $('cShop').onclick=()=>{lastPw=$('pw').value;shopReturn='compose';tab='pass';show('shop')};
 $('cBack').onclick=()=>{lastPw=$('pw').value;show('menu')};
 $('deploy').onclick=()=>{const pw=$('pw').value;if(!pw)return;ac();lastPw=pw;G.pw=pw;G.info=analyze(pw);$('pw').blur();startEncrypt()};
@@ -411,7 +438,7 @@ function startEncrypt(){
  const GL='0123456789abcdef#$%&@!?ABCDEF',t0=performance.now(),step=Math.min(110,900/spans.length),locks=spans.map((_,i)=>420+i*step),end=420+spans.length*step+250;
  log.textContent=`> HASHING ${G.pw.length} CHARS...`;
  const tick=t=>{const e=t-t0;spans.forEach((s,i)=>{if(e>=locks[i]){if(!s.dataset.d){s.dataset.d=1;s.textContent='*';s.className='lock';sfx('lock',0)}}else if(e>180){s.textContent=GL[Math.random()*GL.length|0];s.className='scr'}});
-  if(e<end)requestAnimationFrame(tick);else{const on=TOWERS.filter(t=>S.tw[t.id]).length,lines=[`> SHA-256 ${hex(12)}...`,`> ENTROPY ${G.info.bits.toFixed(1)} BITS → SHIELD`,`> ${on} TOWER${on>1?'S':''} ONLINE`,`> HOSTILES: ${LEVELS[G.level].name}`];
+  if(e<end)requestAnimationFrame(tick);else{const on=TOWERS.filter(t=>S.tw[t.id]).length,lines=[`> SHA-256 ${hex(12)}...`,`> ENTROPY ${G.info.bits.toFixed(1)} BITS → SHIELD`,`> ${on} TOWER${on>1?'S':''} ONLINE`,`> DISTRICT: ${LEVELS[G.level].dist}`,`> HOSTILES: ${LEVELS[G.level].name}`];
    lines.forEach((l,i)=>setTimeout(()=>{log.textContent+='\n'+l;sfx('key',0)},i*240));setTimeout(startGame,lines.length*240+450)}};
  requestAnimationFrame(tick);
 }
@@ -433,55 +460,86 @@ const tPos=t=>{const a=t.ang*Math.PI/180;return[cx+Math.cos(a)*R,cy+Math.sin(a)*
 
 function startGame(){
  Object.assign(G,{active:true,maxHp:G.info.bits,hp:G.info.bits,ghost:G.info.bits,wave:0,ships:[],parts:[],beams:[],floats:[],shots:[],rings:[],score:0,kills:0,state:'break',breakT:0,shake:0,flash:0,endT:0,queue:[],spawnT:0,spawnInt:1,tfaLeft:0,time:0,reveal:0,summary:'',
-  cyc:30+40*S.upg.cache,run:{dmg:0,rate:0,range:0,patch:0},backup:S.upg.backup>0,empT:empCd(Math.max(1,S.upg.emp)),rangeFlash:1.5,
+  cyc:30+40*S.upg.cache,run:{dmg:0,rate:0,range:0,patch:0},backup:S.upg.backup>0,empT:empCd(Math.max(1,S.upg.emp)),rangeFlash:1.5,boss:null,bossDue:false,bossKilled:false,
   towers:TOWERS.filter(t=>S.tw[t.id]).map(t=>({t,cd:Math.random()*.5,aim:-Math.PI/2,spin:0})),hints:[]});
  show(null);document.body.classList.add('playing');renderBar();nextWave();
  if(!S.tut.game&&G.level===0&&!G.endless)setTimeout(()=>coach(TUT_GAME(),()=>{S.tut.game=1;save()}),350);
 }
+/* difficulty: linear growth inside a level, so pressure builds steadily instead of falling off a cliff */
+const BAL={n0:4,nw:2,nl:2,hw:.22,hl:1.7,hl2:.9,drain:.3,dw:.1,dl:.55,boss:1.5,bdps:1,burn:.1};
+const waveCount=(w,lv,over)=>BAL.n0+BAL.nw*w+BAL.nl*lv+2*over;
+function hpScale(){const L=LEVELS[G.level],w=G.wave,over=Math.max(0,w-L.waves);return(1+BAL.hw*(w-1))*(1+BAL.hl*G.level+BAL.hl2*G.level**2)*(1.12**over)}
+const dmgScale=()=>{const w=G.wave,over=Math.max(0,w-LEVELS[G.level].waves);return(1+BAL.dw*(w-1))*(1+BAL.dl*G.level)*(1.08**over)};
 function nextWave(){
  const L=LEVELS[G.level];G.wave++;G.state='break';G.breakT=G.wave===1?2.6:1.8;G.tfaLeft=S.upg.tfa;
  if(G.wave>1){const h=Math.min(G.maxHp-G.hp,G.maxHp*regenPct(S.upg.rekey)/100);if(h>.05){G.hp+=h;G.ghost=Math.max(G.ghost,G.hp);floatTxt(cx,cy-R-30,`+${h.toFixed(1)} RE-KEY`,'#39ff6a',24)}}
- const w=G.wave,over=Math.max(0,w-L.waves),n=Math.round(5+w*2.3+G.level*2+over*2),q=[],mix=Object.entries(L.mix);
+ const w=G.wave,over=Math.max(0,w-L.waves),n=Math.round(waveCount(w,G.level,over)),q=[],mix=Object.entries(L.mix);
  for(let i=0;i<n;i++){let r=Math.random(),t=mix[0][0];for(const[k,p]of mix){if(r<p){t=k;break}r-=p}q.push(t)}
- if(L.boss&&w%3===0)q.splice(Math.floor(q.length/2),0,'gpu');
- if(!L.boss&&w%5===0)q.push('elite');
- G.queue=q;G.spawnInt=Math.max(.22,1.15-.055*w-.06*G.level);
- const c={};q.forEach(t=>c[t]=(c[t]||0)+1);G.summary=Object.entries(c).map(([k,v])=>k==='elite'?'1 ELITE':k==='botnet'?`${v} BOTNET`:`${v} ${SHIP[k].name}`).join(' · ');sfx('wave');
+ if(L.rigs&&w%3===0)q.splice(Math.floor(q.length/2),0,'gpu');
+ G.bossDue=G.endless?w%5===0:w===L.waves;
+ G.queue=q;G.spawnInt=Math.max(.3,1.1-.045*w-.05*G.level);
+ const c={};q.forEach(t=>c[t]=(c[t]||0)+1);G.summary=Object.entries(c).map(([k,v])=>k==='botnet'?`${v} BOTNET`:`${v} ${SHIP[k].name}`).join(' · ')+(G.bossDue?` · BOSS: ${BOSSES[L.boss].name}`:'');sfx('wave');
 }
-function hpScale(){const L=LEVELS[G.level],w=G.wave,over=Math.max(0,w-L.waves);return(1+.24*(w-1)+.02*(w-1)**2)*(1+G.level+.25*G.level**2)*(1.12**over)}
 function spawn(kind){
  if(kind==='botnet'){const x=W*.15+Math.random()*W*.7;for(let i=0;i<5;i++)addShip('bot',x+(Math.random()-.5)*50,-30-i*14);return}
- if(kind==='elite'){const types=Object.keys(LEVELS[G.level].mix).filter(k=>k!=='botnet');const s=addShip(types[types.length-1]==='phish'?'rainbow':types[types.length-1],W*.5,-40);s.max*=10;s.hp=s.max;s.r*=1.6;s.dmg*=3;s.pts*=8;s.elite=true;return}
  addShip(kind,W*.08+Math.random()*W*.84,-34);
 }
 function hint(t,col='#ffb000'){if(G.hints.length<4)G.hints.push({t,col,life:5.5})}
 function addShip(type,x,y){
  if(!S.seenShip[type]){S.seenShip[type]=1;save();hint(`NEW HOSTILE: ${SHIP[type].name}. ${SHIPINFO[type]}`,type==='rainbow'?'#ff8cff':SHIP[type].col)}
  const d=SHIP[type],w=G.wave,hm=hpScale(),L=LEVELS[G.level],over=Math.max(0,w-L.waves);
- const s={type,x,y,hp:d.hp*hm,max:d.hp*hm,dmg:d.dmg*(1+.1*(w-1))*(1+.4*G.level)*(1.08**over),spd:d.spd*(1+.02*(w-1))*(1+.05*G.level),r:d.r,t:Math.random()*9,ang:Math.PI/2,ch:'abcdefghijklmnopqrstuvwxyz'[Math.random()*26|0],pts:d.pts,hit:0,slow:0};
+ const s={type,x,y,hp:d.hp*hm,max:d.hp*hm,dmg:d.dmg*BAL.drain*dmgScale(),spd:d.spd*(1+.02*(w-1))*(1+.05*G.level),r:d.r,t:Math.random()*9,ang:Math.PI/2,ch:'abcdefghijklmnopqrstuvwxyz'[Math.random()*26|0],pts:d.pts,hit:0,slow:0};
+ if(type==='rainbow'&&!rainbowBroken())s.armor=.4;
  G.ships.push(s);return s}
+/* bosses: a lieutenant arrives once the district's last wave has fully spawned */
+function bossIntro(){const B=BOSSES[LEVELS[G.level].boss];
+ if(G.endless){hint(`${B.name}: ${B.bark}`,B.col==='rainbow'?'#ff8cff':B.col);spawnBoss();return}
+ const lines=typeof B.intro==='function'?B.intro():B.intro,first=!S.bossSeen[B.id];S.bossSeen[B.id]=1;save();
+ dlg(first?lines:lines.slice(0,1),spawnBoss)}
+function spawnBoss(){const B=BOSSES[LEVELS[G.level].boss],k=G.endless?1+.3*(G.wave/5-1):1;
+ const s=addShip(B.base,W/2,-70);s.max=s.hp=B.hp*hpScale()*k*BAL.boss;s.dmg=B.dps*(1+BAL.dw*(G.wave-1))*k*BAL.bdps;s.r=B.r;s.spd=B.spd*(1+.05*G.level);s.pts=B.pts;s.boss=B;s.minT=B.every*.5;
+ s.armor=B.id==='prism'&&!rainbowBroken()?.2:0;G.boss=s;G.shake=14;G.flash=.6;sfx('wave');buzz([40,30,40]);floatTxt(W/2,H*.3,`⚠ ${B.name} ⚠`,'#ff3b5c',40,-10);
+ if(B.id==='prism')hint(rainbowBroken()?`PRISM: ${S.upg.salt?'Salt?! My tables are useless...':'Too long! My tables don\'t go that far...'}`:'PRISM is armored by precomputed tables. SALT or a longer password breaks the armor.','#ff8cff');
+ if(B.id==='lexicon'&&G.info.weak)hint('LEXICON: I know your words. (Drains 2× against weak passwords.)','#ffb000')}
+function bossTick(s,dt){const B=s.boss;s.minT-=dt;
+ if(s.minT<=0){s.minT=B.every;const ty=B.minion(s);for(const t of[].concat(ty)){const m=addShip(t,Math.max(20,Math.min(W-20,s.x+(Math.random()-.5)*120)),Math.min(s.y,cy-R*2.4)+(Math.random()-.5)*30);m.hp=m.max*=.8}}
+ if(!s.half&&s.hp<s.max*.5){s.half=1;hint(`${B.name}: ${B.half}`,B.col==='rainbow'?'#ff8cff':B.col);B.onHalf&&B.onHalf(s)}}
 function floatTxt(x,y,t,col,size=22,vy=-40){if(G.floats.length>60)G.floats.shift();G.floats.push({x,y,t,col,size,vy,life:1.1,max:1.1})}
 function burst(x,y,col,n=12,glyph=true){if(G.parts.length>500)return;for(let i=0;i<n;i++){const a=Math.random()*Math.PI*2,s=60+Math.random()*220;G.parts.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,life:.5+Math.random()*.5,col,ch:glyph&&i%3===0?(Math.random()<.5?'0':'1'):null})}}
-const shipCol=s=>s.type==='rainbow'?`hsl(${(performance.now()*.24+s.x)%360},100%,62%)`:SHIP[s.type].col;
+const shipCol=s=>{const c=s.boss?s.boss.col:SHIP[s.type].col;return c==='rainbow'?`hsl(${(performance.now()*.24+s.x)%360},100%,62%)`:c};
 function dealDmg(s,d){
  if(Math.random()<.05*S.upg.zeroday){d*=3;floatTxt(s.x,s.y-18,'CRIT','#ffffff',20,-60);sfx('crit',80)}
+ if(s.armor){d*=s.armor;if(!S.tut.armor){S.tut.armor=1;save();hint(`Rainbow drones are armored: a table lookup barely notices your towers. SALT, or a password over ${tableLen()} characters, breaks the table.`,'#ff8cff')}else if(Math.random()<.04)floatTxt(s.x,s.y-16,'PRECOMPUTED','#ff8cff',16,-50)}
  s.hp-=d;s.hit=.1;if(s.hp<=1e-3&&G.ships.includes(s))kill(s)}
 function kill(s){
  G.ships.splice(G.ships.indexOf(s),1);G.kills++;const p=Math.round(s.pts*(1+.1*(G.wave-1))*lvlMul());G.score+=p;
- const c=Math.max(1,Math.round(s.pts*.5*(1+.1*S.upg.bounty)));G.cyc+=c;
- burst(s.x,s.y,shipCol(s),s.type==='gpu'||s.elite?40:s.type==='bot'?6:14);floatTxt(s.x,s.y-10,'◇'+c,'#38e8ff',s.type==='gpu'||s.elite?32:20);sfx('kill',60);
- if(s.type==='gpu'||s.elite){G.shake=12;buzz(40)}
+ const c=Math.max(1,Math.round(s.pts*.5*(1+.1*S.upg.bounty)));G.cyc+=c;const big=s.boss||s.type==='gpu';
+ burst(s.x,s.y,shipCol(s),s.boss?90:big?40:s.type==='bot'?6:14);floatTxt(s.x,s.y-10,'◇'+c,'#38e8ff',big?32:20);sfx('kill',60);
+ if(big){G.shake=s.boss?24:12;buzz(s.boss?[80,40,120]:40)}
+ if(s.boss){G.boss=null;G.bossKilled=true;G.rings.push({x:s.x,y:s.y,r:0,max:Math.hypot(W,H),life:1,col:'#39ff6a',big:true});sfx('win');
+  if(!G.endless)setTimeout(()=>G.active&&dlg(s.boss.outro),500);else hint(`${s.boss.name} DOWN. +${p} SCORE`,'#39ff6a')}
 }
-function crash(s){
- G.ships.splice(G.ships.indexOf(s),1);const a=Math.atan2(s.y-cy,s.x-cx),ix=cx+Math.cos(a)*R,iy=cy+Math.sin(a)*R;
- let d=s.dmg;
- if(s.type==='phish'){if(G.tfaLeft>0){G.tfaLeft--;floatTxt(ix,iy-10,'2FA BLOCKED','#38e8ff',26);burst(ix,iy,'#38e8ff',10,false);sfx('block');return}d=G.maxHp*.15*(s.elite?2:1)}
- else{if(s.type==='dict'&&G.info.weak)d*=3;if(s.type==='rainbow'&&S.upg.salt)d*=.2;d*=1-.04*S.upg.stretch}
- if(!S.tut.crash){S.tut.crash=1;save();hint('A ship reached your shield and burned bits. Buy DMG or RANGE to stop them sooner.')}
- G.hp-=d;G.shake=Math.min(16,5+d*.6);G.flash=1;burst(ix,iy,shipCol(s),18);
- const df=G.dmgF;if(df&&G.floats.includes(df)&&df.life>.7){df.sum+=d;df.t=`-${df.sum.toFixed(1)} BITS`;df.life=df.max;df.size=Math.min(40,df.size+2)}else{floatTxt(cx,cy-R-34,`-${d.toFixed(1)} BITS${s.type==='dict'&&G.info.weak?' ×3':''}`,'#ff3b5c',28,-25);G.dmgF=G.floats[G.floats.length-1];G.dmgF.sum=d}sfx('crash',80);buzz(30);
- if(G.hp<=0&&G.backup){G.backup=false;G.hp=G.maxHp*backupPct(S.upg.backup);G.ghost=G.hp;G.flash=1;G.rings.push({r:0,max:R*3,life:.8,col:'#38e8ff'});floatTxt(cx,cy-R-40,'RESTORED FROM BACKUP','#38e8ff',30,-20);sfx('backup');return}
- if(G.hp<=0){G.hp=0;G.state='dying';G.endT=2.8;G.reveal=0;G.ships.forEach(z=>burst(z.x,z.y,shipCol(z),8));G.ships=[];G.queue=[];G.shots=[];burst(cx,cy,'#ff3b5c',70);G.shake=22;sfx('lose');buzz([60,40,120])}
+const contactR=s=>R+s.r*.45;
+function contact(s){
+ const a=Math.atan2(s.y-cy,s.x-cx),ix=cx+Math.cos(a)*R,iy=cy+Math.sin(a)*R,rm=()=>G.ships.splice(G.ships.indexOf(s),1);
+ if((s.type==='phish'||s.type==='proxy')&&!s.boss){rm();const px=s.type==='proxy',blocked=px?S.upg.fido>0:G.tfaLeft>0;
+  if(blocked){if(!px)G.tfaLeft--;floatTxt(ix,iy-10,px?'KEY CHECKED THE DOMAIN':'2FA BLOCKED','#38e8ff',24);burst(ix,iy,'#38e8ff',10,false);sfx('block');return}
+  if(px&&G.tfaLeft>0&&!S.tut.proxy){S.tut.proxy=1;save();hint('A PROXY relayed your 2FA code to the real login in real time. Only a SECURITY KEY, which checks the site address, stops it.','#3b8cff')}
+  floatTxt(ix,iy-30,px?'CODE RELAYED':'PHISHED','#ff3b5c',24);hit(G.maxHp*.15,ix,iy,s);return}
+ if(s.type==='stuff'){rm();if(isLeaked(G.pw)){floatTxt(ix,iy-30,'REUSED PASSWORD','#ff3b5c',24);hit(G.maxHp*.25,ix,iy,s)}else{floatTxt(ix,iy-10,'NO MATCH','#c8ff3b',22);burst(ix,iy,SHIP.stuff.col,10,false);sfx('block')}return}
+ if(s.type==='rainbow'&&s.armor&&!s.boss){floatTxt(ix,iy-30,'HASH FOUND IN TABLE','#ff8cff',22);hit(G.maxHp*.06,ix,iy,s);if(G.state==='dying')return}
+ s.latched=true;s.la=a;s.x=cx+Math.cos(a)*contactR(s);s.y=cy+Math.sin(a)*contactR(s);G.shake=Math.max(G.shake,5);burst(ix,iy,shipCol(s),10);sfx('crash',80);buzz(20);
+ if(!S.tut.crash){S.tut.crash=1;save();hint('A drone latched onto the Dome and is draining bits every second! The Dome slowly burns it off, but towers do it faster. Bosses never burn off.')}
+}
+function drainMul(s){let m=1;if((s.type==='dict'||s.type==='bot')&&G.info.weak)m*=2;
+ const gp=s.type==='gpu'||(s.boss&&s.boss.id==='maxwell');m*=1-(gp?.07:.04)*S.upg.stretch;return m}
+function hit(d,ix,iy,s){G.shake=Math.min(16,5+d*.6);G.flash=1;burst(ix,iy,shipCol(s),18);sfx('crash',80);buzz(30);hurt(d,true)}
+function hurt(d,big){if(G.state==='dying'||G.state==='won'||d<=0)return;G.hp-=d;
+ const df=G.dmgF;if(!big&&df&&G.floats.includes(df)&&df.life>.5){df.sum+=d;df.t=`-${df.sum.toFixed(1)} BITS`;df.life=df.max;df.y=cy-R-34}
+ else{floatTxt(cx,cy-R-(big?60:34),`-${d.toFixed(1)} BITS`,'#ff3b5c',big?30:26,big?-25:0);if(!big){G.dmgF=G.floats[G.floats.length-1];G.dmgF.sum=d}}
+ if(G.hp<=0&&G.backup){G.backup=false;G.hp=G.maxHp*backupPct(S.upg.backup);G.ghost=G.hp;G.flash=1;G.rings.push({r:0,max:R*3,life:.8,col:'#38e8ff'});floatTxt(cx,cy-R-40,'RESTORED FROM BACKUP','#38e8ff',30,-20);sfx('backup');buzz([30,30,60]);
+  for(const z of G.ships)if(z.latched&&!z.boss){burst(z.x,z.y,shipCol(z),8);z.hp=0}G.ships=G.ships.filter(z=>z.hp>0)}
+ if(G.hp<=0){G.hp=0;G.state='dying';G.endT=2.8;G.reveal=0;G.ships.forEach(z=>burst(z.x,z.y,shipCol(z),8));G.ships=[];G.queue=[];G.shots=[];G.boss=null;burst(cx,cy,'#ff3b5c',70);G.shake=22;sfx('lose');buzz([60,40,120])}
 }
 function inRange(px,py,rng){return G.ships.filter(s=>s.y>-12&&Math.hypot(s.x-px,s.y-py)<=rng)}
 const closest=a=>{let b=null,bd=1e9;for(const s of a){const d=Math.hypot(s.x-cx,s.y-cy);if(d<bd){bd=d;b=s}}return b};
@@ -501,7 +559,7 @@ function towers(dt){
  }
  for(const sh of[...G.shots]){sh.t+=dt;if(G.ships.includes(sh.tg)){sh.tx=sh.tg.x;sh.ty=sh.tg.y}const k=Math.min(1,sh.t/sh.dur);sh.x=sh.sx+(sh.tx-sh.sx)*k;sh.y=sh.sy+(sh.ty-sh.sy)*k-Math.sin(k*Math.PI)*30;
   if(k>=1){G.shots.splice(G.shots.indexOf(sh),1);G.rings.push({x:sh.tx,y:sh.ty,r:0,max:sh.sp,life:.3,col:sh.col});for(const s of inRange(sh.tx,sh.ty,sh.sp))dealDmg(s,sh.dmg);sfx('boom',90)}}
- if(S.upg.emp>0&&G.state==='wave'){G.empT-=dt;if(G.empT<=0&&G.ships.length){G.empT=empCd(S.upg.emp);G.rings.push({x:cx,y:cy,r:R,max:Math.hypot(W,H),life:.7,col:'#38e8ff',big:true});sfx('emp');for(const s of[...G.ships])dealDmg(s,s.max*empPct(S.upg.emp)+.3)}}
+ if(S.upg.emp>0&&G.state==='wave'){G.empT-=dt;if(G.empT<=0&&G.ships.length){G.empT=empCd(S.upg.emp);G.rings.push({x:cx,y:cy,r:R,max:Math.hypot(W,H),life:.7,col:'#38e8ff',big:true});sfx('emp');for(const s of[...G.ships])dealDmg(s,(s.boss||s.type==='gpu'?.2:1)*s.max*empPct(S.upg.emp)+.3)}}
 }
 function update(dt){
  G.time+=dt;if(!G.hx||Math.random()<dt*5)G.hx=hex(4);G.flash=Math.max(0,G.flash-dt*3);G.shake=Math.max(0,G.shake-dt*40);G.ghost=Math.max(G.hp,G.ghost-dt*G.maxHp*.35);G.rangeFlash=Math.max(0,G.rangeFlash-dt);
@@ -510,13 +568,17 @@ function update(dt){
  if(G.state==='wave'&&!coachOn&&S.tut.game&&!S.tut.buy&&G.level===0&&!G.endless&&G.cyc>=runCost(RUN[0])){S.tut.buy=1;save();renderBar();coach([{k:'TRY IT',el:'[data-r="dmg"]',text:'You can afford a run upgrade. Tap DMG to make every tower hit harder.',wait:'buy'}])}
  if(G.state==='wave'){
   G.spawnT-=dt;if(G.queue.length&&G.spawnT<=0){spawn(G.queue.shift());G.spawnT=G.spawnInt*(.6+Math.random()*.8)}
-  if(!G.queue.length&&!G.ships.length){const b=Math.round(50*G.wave*lvlMul());G.score+=b;G.cyc+=10+5*G.wave;floatTxt(cx,H*.42,`WAVE CLEAR +${b}`,'#39ff6a',34,-20);if(!S.tut.clear){S.tut.clear=1;save();hint('Wave clear! Your shield only partly heals between waves. RE-KEY (Password tab) heals more.','#39ff6a')}
+  if(!G.queue.length&&G.bossDue){G.bossDue=false;bossIntro();return}
+  if(!G.queue.length&&!G.ships.length&&!G.boss&&!G.bossDue&&!dlgOn){const b=Math.round(50*G.wave*lvlMul());G.score+=b;G.cyc+=10+5*G.wave;floatTxt(cx,H*.42,`WAVE CLEAR +${b}`,'#39ff6a',34,-20);if(!S.tut.clear){S.tut.clear=1;save();hint('Wave clear! Your shield only partly heals between waves. RE-KEY (Password tab) heals more.','#39ff6a')}
    if(!G.endless&&G.wave>=LEVELS[G.level].waves){G.state='won';G.endT=2.2;G.score+=500*(G.level+1);sfx('win')}else nextWave()}
  }
  for(const s of G.ships)s.slow=0;
  if(G.state==='wave'||G.state==='break')towers(dt);
  for(const s of[...G.ships]){
   if(!G.ships.includes(s))continue;
+  if(s.boss)bossTick(s,dt);
+  if(s.latched){s.t+=dt;s.hit=Math.max(0,s.hit-dt);hurt(s.dmg*drainMul(s)*dt,false);
+   if(!s.boss){s.hp-=s.max*BAL.burn*(s.type==='gpu'?.25:1)*dt;if(s.hp<=1e-3){kill(s);continue}}G.shake=Math.max(G.shake,s.boss?4:1.5);if(Math.random()<dt*5)burst(cx+Math.cos(s.la)*R,cy+Math.sin(s.la)*R,shipCol(s),2,false);if(G.state==='dying')break;continue}
   s.t+=dt;s.hit=Math.max(0,s.hit-dt);const dx=cx-s.x,dy=cy-s.y,dist=Math.hypot(dx,dy),ux=dx/dist,uy=dy/dist,sp=s.spd*H*(1-s.slow);
   let vx=ux*sp,vy=uy*sp;const px=-uy,py=ux;
   if(s.type==='dict'){const w=Math.sin(s.t*3)*sp*.7;vx+=px*w;vy+=py*w}
@@ -524,7 +586,10 @@ function update(dt){
   if(s.type==='phish'){const w=(Math.sin(s.t*5)>0?1:-1)*sp*.6;vx+=px*w;vy+=py*w}
   if(s.type==='bot'){const w=Math.sin(s.t*9)*sp*.4;vx+=px*w;vy+=py*w}
   s.x+=vx*dt;s.y+=vy*dt;s.x=Math.max(8,Math.min(W-8,s.x));s.ang=Math.atan2(vy,vx);
-  if(dist<R+s.r*.3)crash(s);if(G.state==='dying')break;
+  if(s.type==='rainbow'&&!s.boss&&rainbowBroken()&&dist<R*2.4){G.ships.splice(G.ships.indexOf(s),1);for(let k=0;k<3;k++){const b=addShip('brute',s.x+(k-1)*18,s.y-k*8);b.hp=b.max=s.max*.35}
+   floatTxt(s.x,s.y-16,S.upg.salt?'SALTED → BRUTE FORCE':'TOO LONG FOR TABLE','#ff8cff',20);burst(s.x,s.y,'#ff8cff',14);sfx('chain',90);
+   if(!S.tut.split){S.tut.split=1;save();hint(S.upg.salt?'SALT made the precomputed table useless. The rainbow drone fell back to brute force: three slower drones.':`Your password is longer than ${tableLen()} characters, beyond this table. The drone fell back to brute force.`,'#ff8cff')}continue}
+  if(dist<contactR(s))contact(s);if(G.state==='dying')break;
  }
  G.parts=G.parts.filter(p=>(p.life-=dt)>0);G.parts.forEach(p=>{p.x+=p.vx*dt;p.y+=p.vy*dt;p.vx*=.96;p.vy*=.96});
  G.beams=G.beams.filter(b=>(b.life-=dt)>0);G.floats=G.floats.filter(f=>(f.life-=dt)>0);G.floats.forEach(f=>f.y+=f.vy*dt);
@@ -549,14 +614,16 @@ $('spd').onclick=()=>{S.speed=S.speed>=3?1:S.speed+1;save();renderBar()};
 $('quit').onclick=()=>{if(!G.active||!(G.state==='wave'||G.state==='break'))return;if($('quit').dataset.arm==='1'){finish(false,true)}else{$('quit').dataset.arm='1';$('quit').textContent='?';setTimeout(()=>{$('quit').dataset.arm='';$('quit').textContent='✕'},2000)}};
 
 /* ---------- render ---------- */
-function shipBody(ctx,s,c){const r=s.r;ctx.save();ctx.translate(s.x,s.y);ctx.strokeStyle=c;ctx.fillStyle=c;ctx.shadowColor=c;ctx.shadowBlur=s.elite?22:12;ctx.lineWidth=s.elite?3:2;
+function shipBody(ctx,s,c){const r=s.r;ctx.save();ctx.translate(s.x,s.y);ctx.strokeStyle=c;ctx.fillStyle=c;ctx.shadowColor=c;ctx.shadowBlur=s.boss?26:12;ctx.lineWidth=s.boss?3:2;if(s.boss){ctx.save();ctx.globalAlpha=.35+.25*Math.sin(s.t*6);ctx.beginPath();ctx.arc(0,0,r*1.35,0,Math.PI*2);ctx.stroke();ctx.restore()}
   if(s.type==='gpu'){ctx.strokeRect(-r,-r*.8,r*2,r*1.6);ctx.beginPath();for(let i=-3;i<=3;i++){ctx.moveTo(i*r/4,-r*.8);ctx.lineTo(i*r/4,-r*1.05);ctx.moveTo(i*r/4,r*.8);ctx.lineTo(i*r/4,r*1.05)}ctx.stroke();
-   ctx.strokeRect(-r*.45,-r*.4,r*.9,r*.8);ctx.font='20px VT323, monospace';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('GPU',0,1)}
+   ctx.strokeRect(-r*.45,-r*.4,r*.9,r*.8);ctx.font=`${Math.round(r*.7)}px VT323, monospace`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(s.boss?'MXW':'GPU',0,1)}
   else if(s.type==='bot'){ctx.rotate(s.t*4);ctx.strokeRect(-r*.7,-r*.7,r*1.4,r*1.4)}
   else{ctx.rotate(s.ang);ctx.beginPath();
    if(s.type==='brute'){ctx.moveTo(r,0);ctx.lineTo(-r*.8,r*.75);ctx.lineTo(-r*.35,0);ctx.lineTo(-r*.8,-r*.75);ctx.closePath();ctx.stroke();ctx.strokeStyle='#ffb000';ctx.beginPath();ctx.moveTo(-r*.5,0);ctx.lineTo(-r*(.9+Math.random()*.7),0);ctx.stroke()}
    if(s.type==='dict'){ctx.moveTo(r,0);ctx.lineTo(0,r*.8);ctx.lineTo(-r,0);ctx.lineTo(0,-r*.8);ctx.closePath();ctx.stroke();ctx.rotate(-s.ang);ctx.font=`${Math.round(r*1.3)}px VT323, monospace`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(s.ch,0,1)}
    if(s.type==='rainbow'){ctx.rotate(s.t*2);for(let k=0;k<6;k++){const a=Math.PI/3*k;k?ctx.lineTo(Math.cos(a)*r,Math.sin(a)*r):ctx.moveTo(r,0)}ctx.closePath();ctx.stroke();ctx.beginPath();ctx.arc(0,0,r*.35,0,Math.PI*2);ctx.stroke()}
+   if(s.type==='stuff'){ctx.rect(-r*.8,-r*.6,r*1.6,r*1.2);ctx.stroke();ctx.rotate(-s.ang);ctx.font=`${Math.round(r*1.3)}px VT323, monospace`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('@',0,1)}
+   if(s.type==='proxy'){ctx.ellipse(0,0,r,r*.55,0,0,Math.PI*2);ctx.stroke();ctx.beginPath();ctx.ellipse(-r*1.5,0,r*.45,r*.3,0,0,Math.PI*2);ctx.stroke();ctx.setLineDash([3,3]);ctx.beginPath();ctx.moveTo(-r,0);ctx.lineTo(-r*1.05,0);ctx.moveTo(-r*.95,-r*.2);ctx.lineTo(-r*1.5,-r*.3);ctx.stroke();ctx.setLineDash([])}
    if(s.type==='phish'){ctx.ellipse(0,0,r,r*.55,0,0,Math.PI*2);ctx.stroke();ctx.beginPath();ctx.moveTo(-r*.9,0);ctx.lineTo(-r*1.6,-r*.6);ctx.lineTo(-r*1.6,r*.6);ctx.closePath();ctx.stroke();ctx.beginPath();ctx.arc(r*.45,-r*.12,1.8,0,Math.PI*2);ctx.fill()}}
  ctx.restore()}
 
@@ -606,10 +673,13 @@ function draw(){
  // shells
  ctx.save();for(const s of G.shots){ctx.fillStyle=s.col;ctx.shadowColor=s.col;ctx.shadowBlur=10;ctx.beginPath();ctx.arc(s.x,s.y,4,0,Math.PI*2);ctx.fill()}ctx.restore();
  // ships
- for(const s of G.ships){const c=s.hit>0?'#ffffff':shipCol(s),r=s.r;shipBody(ctx,s,c);
+ for(const s of G.ships){const c=s.hit>0?'#ffffff':shipCol(s),r=s.r;
+  if(s.latched){const lc=shipCol(s),ex=cx+Math.cos(s.la)*(R-18),ey=cy+Math.sin(s.la)*(R-18);ctx.save();ctx.strokeStyle=lc;ctx.shadowColor=lc;ctx.shadowBlur=10;ctx.lineWidth=s.boss?4:2;ctx.globalAlpha=.55+.45*Math.random();ctx.beginPath();ctx.moveTo(s.x,s.y);
+   for(let k=1;k<4;k++){const f=k/4;ctx.lineTo(s.x+(ex-s.x)*f+(Math.random()-.5)*8,s.y+(ey-s.y)*f+(Math.random()-.5)*8)}ctx.lineTo(ex,ey);ctx.stroke();ctx.restore()}
+  shipBody(ctx,s,c);
   if(s.slow>0){ctx.save();ctx.strokeStyle='#38e8ff';ctx.globalAlpha=.6;ctx.beginPath();ctx.arc(s.x,s.y,r+4,0,Math.PI*2);ctx.stroke();ctx.restore()}
-  if(s.hp<s.max&&s.type!=='bot'){ctx.fillStyle='#0f4f22';ctx.fillRect(s.x-r,s.y-r-10,r*2,3);ctx.fillStyle=shipCol(s);ctx.fillRect(s.x-r,s.y-r-10,r*2*Math.max(0,s.hp/s.max),3)}
-  if(s.elite){ctx.font='16px VT323, monospace';ctx.textAlign='center';ctx.fillStyle='#fff';ctx.fillText('ELITE',s.x,s.y-r-14)}}
+  if(s.hp<s.max&&s.type!=='bot'&&!s.boss){ctx.fillStyle='#0f4f22';ctx.fillRect(s.x-r,s.y-r-10,r*2,3);ctx.fillStyle=shipCol(s);ctx.fillRect(s.x-r,s.y-r-10,r*2*Math.max(0,s.hp/s.max),3)}
+  if(s.boss){ctx.font='18px VT323, monospace';ctx.textAlign='center';ctx.fillStyle='#fff';ctx.fillText(s.boss.name,s.x,s.y-r*1.4-8)}}
  // particles
  ctx.save();ctx.textAlign='center';ctx.font='16px VT323, monospace';for(const q of G.parts){ctx.globalAlpha=Math.min(1,q.life*1.6);ctx.fillStyle=q.col;if(q.ch)ctx.fillText(q.ch,q.x,q.y);else ctx.fillRect(q.x-1.5,q.y-1.5,3,3)}ctx.restore();
  // floats
@@ -618,7 +688,7 @@ function draw(){
 }
 function hud(p,col){
  ctx.setTransform(DPR,0,0,DPR,0,0);const top=SAT+10,L=LEVELS[G.level];ctx.textBaseline='alphabetic';
- ctx.font='22px VT323, monospace';ctx.fillStyle='#39ff6a';ctx.textAlign='left';ctx.fillText('ENTROPY',14,top+16);
+ ctx.font='22px VT323, monospace';ctx.fillStyle='#39ff6a';ctx.textAlign='left';ctx.fillText('DOME',14,top+16);
  ctx.textAlign='right';ctx.fillStyle=col;ctx.fillText(`${G.hp.toFixed(1)} / ${G.maxHp.toFixed(1)} BITS`,W-14,top+16);
  const bw=W-28,segs=Math.max(10,Math.floor(bw/10)),sw=bw/segs,fill=Math.ceil(segs*p),gh=Math.ceil(segs*G.ghost/G.maxHp);
  for(let i=0;i<segs;i++){ctx.fillStyle=i<fill?col:i<gh?'#ffffff':'#0c2a14';if(i<fill){ctx.shadowColor=col;ctx.shadowBlur=6}else ctx.shadowBlur=0;ctx.fillRect(14+i*sw,top+24,sw-3,14)}ctx.shadowBlur=0;
@@ -629,8 +699,10 @@ function hud(p,col){
  if(S.upg.tfa>0){ctx.fillStyle='#38e8ff';const t='2FA '+'■'.repeat(G.tfaLeft)+'□'.repeat(S.upg.tfa-G.tfaLeft);ctx.fillText(t,x,top+82);x+=ctx.measureText(t).width+14}
  if(S.upg.backup>0){ctx.fillStyle=G.backup?'#38e8ff':'#155';ctx.fillText(G.backup?'BACKUP ■':'BACKUP □',x,top+82)}
  if(S.upg.emp>0){ctx.textAlign='right';ctx.fillStyle='#38e8ff';ctx.fillText(`EMP ${Math.max(0,G.empT).toFixed(1)}s`,W-14,top+82)}
+ if(G.boss){const b=G.boss,bc=shipCol(b),y=top+106,bw2=W-28;ctx.font='19px VT323, monospace';ctx.textAlign='left';ctx.fillStyle=bc;ctx.fillText(b.boss.name+(b.latched?' · DRAINING':''),14,y);ctx.textAlign='right';ctx.fillText(`${Math.ceil(100*b.hp/b.max)}%`,W-14,y);
+  ctx.fillStyle='#2a0a12';ctx.fillRect(14,y+5,bw2,9);ctx.fillStyle=bc;ctx.shadowColor=bc;ctx.shadowBlur=8;ctx.fillRect(14,y+5,bw2*Math.max(0,b.hp/b.max),9);ctx.shadowBlur=0}
  ctx.font='28px VT323, monospace';ctx.textAlign='left';ctx.fillStyle='#38e8ff';ctx.shadowColor='#38e8ff';ctx.shadowBlur=8;ctx.fillText(`◇ ${fmt(G.cyc)} CYCLES`,14,H-SAB-78);ctx.shadowBlur=0;
- if(G.hints.length){const h=G.hints[0],a=Math.min(1,h.life*2,(5.5-h.life)*4);ctx.save();ctx.globalAlpha=a;ctx.font='20px VT323, monospace';const lines=wrapLines(h.t,W-60),bh=lines.length*21+14,y0=top+96;
+ if(G.hints.length){const h=G.hints[0],a=Math.min(1,h.life*2,(5.5-h.life)*4);ctx.save();ctx.globalAlpha=a;ctx.font='20px VT323, monospace';const lines=wrapLines(h.t,W-60),bh=lines.length*21+14,y0=top+96+(G.boss?30:0);
   ctx.fillStyle='rgba(2,14,6,.92)';ctx.fillRect(14,y0,W-28,bh);ctx.strokeStyle=h.col;ctx.lineWidth=1.5;ctx.strokeRect(14,y0,W-28,bh);ctx.fillStyle=h.col;ctx.textAlign='left';ctx.textBaseline='top';lines.forEach((l,i)=>ctx.fillText(l,26,y0+8+i*21));ctx.restore()}
  ctx.textAlign='center';ctx.textBaseline='middle';
  if(G.state==='break'){ctx.font='58px VT323, monospace';ctx.fillStyle='#39ff6a';ctx.shadowColor='#39ff6a';ctx.shadowBlur=16;ctx.fillText(`WAVE ${G.wave}`,W/2,H*.28);ctx.shadowBlur=0;
@@ -643,14 +715,16 @@ function wrapLines(t,mw){const out=[];let line='';for(const w of t.split(' ')){c
 function wrapText(t,x,y,mw,lh){const w=t.split(' ');let line='';for(const word of w){const tst=line?line+' '+word:word;if(ctx.measureText(tst).width>mw&&line){ctx.fillText(line,x,y);line=word;y+=lh}else line=tst}ctx.fillText(line,x,y)}
 
 function finish(won,aborted=false){
- G.active=false;document.body.classList.remove('playing');ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,cv.width,cv.height);
+ G.active=false;document.body.classList.remove('playing');if(dlgOn){dlgQ=[];dlgDone=null;dlgEnd()}ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,cv.width,cv.height);
  const i=G.level,L=LEVELS[i],lv=S.levels[i],before=stars(i),nextWasLocked=i+1<LEVELS.length&&!unlocked(i+1);
  if(won&&!G.endless)lv.cleared=true;
  let newBest=false;if(G.endless&&G.score>lv.best){lv.best=G.score;newBest=true}
+ const cracked=!won&&!aborted;if(cracked&&!isLeaked(G.pw)){S.leaked.push(pwHash(G.pw));if(S.leaked.length>60)S.leaked.shift()}
  const after=stars(i),earned=Math.round(G.score*.4*mult());S.credits+=earned;save();
  const nowUnlocked=nextWasLocked&&unlocked(i+1);
- const title=won?'LEVEL SECURED':G.endless?'RUN TERMINATED':aborted?'CONNECTION CUT':'BREACH DETECTED';
- const tip=G.info.weak?`Tip: ${G.info.flags[0]} is in every cracker's playbook. Random beats clever.`:G.info.pool<=36?'Tip: each new character type raises the bits every character is worth.':'Tip: length wins. Every extra character multiplies the guesses needed.';
+ const title=won?(G.endless?'RUN COMPLETE':'DISTRICT SECURED'):G.endless?'RUN TERMINATED':aborted?'CONNECTION CUT':'BREACH DETECTED';
+ const tip=cracked?'This password is now in the breach dump. In real life, change a cracked password everywhere you used it.':G.info.weak?`Tip: ${G.info.flags[0]} costs an attacker almost nothing to guess. Random beats clever.`:G.info.pool<=36?'Tip: each new character type raises the bits every character is worth.':'Tip: length wins. Every extra character multiplies the guesses needed.';
+ const fast=2**G.info.bits/2/L.gps,slow=fast*1e6;
  $('resWrap').innerHTML=`
   <h2 class="rtitle ${won?'':'red'}" style="${won?'':'text-shadow:0 0 12px var(--red)'}">${title}</h2>
   ${!won&&!aborted?`<div class="cracked">CRACKED: ${esc(G.pw)}</div>`:''}
@@ -660,8 +734,9 @@ function finish(won,aborted=false){
    <div class="stat"><span>SCORE</span><b class="amber">${fmt(G.score)}</b></div><div class="stat"><span>CREDITS</span><b>+◈${fmt(earned)}</b></div>
   </div>
   ${G.endless?`<div class="panel" style="font-size:20px">${newBest?'<span class="amber">NEW BEST!</span> ':''}Best ${fmt(lv.best)} · ★★ at ${fmt(L.t2)} · ★★★ at ${fmt(L.t3)}</div>`:''}
-  ${nowUnlocked?`<div class="panel amber" style="font-size:22px">LEVEL ${pad(i+2)} UNLOCKED: ${LEVELS[i+1].name}. ENDLESS MODE OPEN.</div>`:''}
-  <p class="sub" style="font-size:19px">${esc(tip)}</p>
+  ${nowUnlocked?`<div class="panel amber" style="font-size:22px">${LEVELS[i+1].dist} UNLOCKED. ENDLESS MODE OPEN HERE.</div>`:''}
+  <div class="panel" style="font-size:19px"><div class="amber">CRACK REPORT · ${G.info.bits.toFixed(1)} GUESSABLE BITS</div><div class="stat"><span>fast hash @ ${gpsLabel(L.gps)}/s</span><b>${fmtTime(fast)}</b></div><div class="stat"><span>bcrypt, same hardware</span><b>${fmtTime(slow)}</b></div></div>
+  <p class="lesson">${esc(tip)}</p>
   <div class="row">${nowUnlocked?`<button class="btn" id="rNext">NEXT LEVEL</button>`:''}<button class="btn ${nowUnlocked?'ghost':''}" id="rRetry">${won&&!G.endless?'REPLAY':'RETRY'}</button></div>
   <div class="row"><button class="btn amber" id="rShop">UPGRADES</button><button class="btn ghost" id="rMenu">MENU</button></div>`;
  show('result');
@@ -672,28 +747,65 @@ function finish(won,aborted=false){
 
 
 /* ---------- intel cutscenes ---------- */
-const SHIPINFO={brute:'Flat damage. More bits = more hits survived.',dict:'Deals 3× damage if your password has words or patterns.',bot:'Arrives in swarms of 5. Splash damage shreds them.',rainbow:'Hits very hard. SALT cuts its damage by 80%.',phish:'Ignores bits and steals 15% of your shield. 2FA blocks it.',gpu:'Boss. Huge HP and a huge hit. Focus fire.'};
+const SHIPINFO={brute:'Tries every combination. Latches on and drains bits until shot off.',dict:'Tries leaked passwords and words first. Drains 2× if yours has words or patterns.',bot:'Botnet spraying common passwords. Drains 2× if yours is weak.',rainbow:'Precomputed lookup: armored. SALT or a longer password breaks it.',phish:'Ignores bits, steals 15% of your shield. 2FA codes block it.',proxy:'Relays your 2FA code live. Only a SECURITY KEY blocks it.',stuff:'Tries passwords from old breaches. Harmless unless you reuse a cracked one.',gpu:'Mini-boss rig. Huge HP and a heavy drain.'};
+/* ---------- story ---------- */
+const minions=(s,types)=>{for(const t of types){const m=addShip(t,Math.max(20,Math.min(W-20,s.x+(Math.random()-.5)*140)),Math.min(s.y,cy-R*2.4)+(Math.random()-.5)*30);m.hp=m.max*=.8}};
+const BOSSES={
+ grinder:{id:'grinder',name:'THE GRINDER',base:'brute',col:'#ff3b5c',hp:46,dps:1.1,r:30,spd:.03,pts:400,every:3.6,minion:()=>'brute',bark:'aaaa, aaab, aaac...',half:'PARALLELIZING. MORE GUESSERS.',onHalf:s=>minions(s,['brute','brute','brute']),
+  intro:[['grinder','I don\'t need to know anything about you, Warden. aaaa, aaab, aaac... every lock opens eventually.'],['k','He\'s right that brute force always works. He\'s wrong about "eventually": every bit you add doubles his work. Shoot him off the Dome!']],
+  outro:[['grinder','Not... enough... time...'],['k','The Gate holds. Brute force only beats short passwords. Lexicon is smarter: he guesses what people actually type.']]},
+ lexicon:{id:'lexicon',name:'LEXICON',base:'dict',col:'#ffb000',hp:50,dps:1.3,r:30,spd:.032,pts:500,every:3,minion:()=>Math.random()<.6?'dict':'stuff',bark:'I have read every password you ever leaked.',half:'Let me check the breach dumps...',onHalf:s=>minions(s,['stuff','stuff','dict']),
+  intro:()=>{const w=G.info.segs.filter(x=>x.kind!=='rand').sort((a,b)=>b.s.length-a.s.length)[0];return[['lexicon',w&&w.s.length>=4?`"${w.s}"? That's on my list. Everything people think is clever is on my list.`:'Sunshine. Dragon. Summer2024! Nothing from my list? Then I\'ll read slower.'],['k','Lexicon tries leaked passwords, words and common tricks first, then everything else. A random password gives him nothing to start with.']]},
+  outro:[['lexicon','No words... no patterns... nothing to read...'],['k','Random beats clever. Next stop, the Vaults. Prism doesn\'t guess at all: he looks answers up.']]},
+ prism:{id:'prism',name:'PRISM',base:'rainbow',col:'rainbow',hp:46,dps:1.6,r:30,spd:.03,pts:600,every:3.2,minion:()=>'rainbow',bark:'Looking you up...',half:'Rebuilding the table...',onHalf:s=>minions(s,['rainbow','rainbow']),
+  intro:()=>[['prism',rainbowBroken()?'Let me just look up your hash and... what IS this?':'Found your hash already. It\'s in my table. Fighting me is pointless.'],['k',rainbowBroken()?(S.upg.salt?'Your hashes are salted. His tables were built without your salt, so they\'re worthless. He\'s just a big brute forcer now.':`Your password is longer than ${tableLen()} characters, beyond his table. He has to brute force it like everyone else.`):`Your hash is unsalted and ${G.pw.length} characters, inside his table. That armor is precomputed work. SALT, or more than ${tableLen()} characters, breaks it.`]],
+  outro:[['prism','I\'d have to rebuild the table... for every single user...'],['k','That\'s what salt is for. Next, the Harbor. The Angler doesn\'t crack passwords. He asks for them.']]},
+ angler:{id:'angler',name:'THE ANGLER',base:'phish',col:'#38e8ff',hp:48,dps:1.6,r:30,spd:.03,pts:700,every:2.8,minion:()=>Math.random()<.65?'phish':'proxy',bark:'Urgent! Verify your account!',half:'Sending a second round of emails...',onHalf:s=>minions(s,['phish','phish','proxy']),
+  intro:[['angler','Why crack a password when people type it in for me? I\'ve sent every resident a link. Urgent, of course.'],['k','His hooks skip your bits entirely. 2FA codes stop simple hooks, but his proxies relay codes live. Only a security key, which checks the real address, stops those.']],
+  outro:[['angler','The key... checked the address...'],['k','Phishing beats any password. Phishing-resistant 2FA beats phishing. Now, the Foundry. Maxwell is waiting.']]},
+ maxwell:{id:'maxwell',name:'MAXWELL',base:'gpu',col:'#ff3bd1',hp:60,dps:2,r:38,spd:.026,pts:1200,every:2.4,minion:()=>['brute','dict','rainbow','phish','proxy','stuff'][Math.random()*6|0],bark:'Sorting...',half:'SORTING YOUR NOISE INTO ORDER.',onHalf:s=>minions(s,['bot','bot','bot','bot','bot','brute','brute']),
+  intro:[['maxwell','So you\'re the Warden keeping my city noisy. I sort, Warden. Every guess I make removes a little of your chaos.'],['maxwell','A trillion guesses a second. What is one password against that?'],['k','Against a fast hash, not much. But a long random password, salted and key-stretched, needs more guesses than his Foundry can make before the sun burns out. Hold the line!']],
+  outro:[['maxwell','Too much... entropy... I can\'t... sort it...'],['k','Long, random, unique, salted, stretched, behind phishing-resistant 2FA. Entropilis stays unguessable. Well done, Warden.'],['k','The Syndicate will regroup. ENDLESS mode is open in every district you\'ve cleared.']]},
+};
+const spk=id=>id==='k'?{n:'KERCKHOFF · CITY CRYPTOGRAPHER',c:'#39ff6a',foe:false}:{n:BOSSES[id].name,c:BOSSES[id].col==='rainbow'?'#ff8cff':BOSSES[id].col,foe:true};
 const CUTS=[
- [{t:'INCOMING: BRUTE FORCE',x:'A brute-force attack doesn\'t guess cleverly. It tries every possible password, one after another, until one works.',v:'brute'},
-  {t:'LENGTH MULTIPLIES THE WORK',x:'Each extra character multiplies the possibilities by the size of the character pool. Length is the cheapest strength there is.',v:'pool'},
-  {t:'BITS = SHIELD',x:'Strength is measured as entropy, in bits. Each bit doubles the guesses needed. In this game, every bit is 1 point of shield HP.',v:'bits'},
-  {t:'YOUR MOVE',x:'Brute ships deal flat damage, so more bits means you survive more hits. Your towers have to stop them before they land.',v:'ships',ships:['brute']}],
- [{t:'INCOMING: DICTIONARY ATTACK',x:'Attackers start with lists of real passwords leaked from past breaches, plus every dictionary word. Those get tried first.',v:'wordlist'},
-  {t:'CLEVER IS NOT RANDOM',x:'Swapping a for @, or adding a year and ! at the end, are among the first tricks crackers try. Patterns make a long password act like a short one.',v:'pattern'},
-  {t:'YOUR MOVE',x:'DICT ships deal 3× damage if your password has words or patterns. BOTNETS come in swarms: the Packet Filter\'s splash shreds them.',v:'ships',ships:['dict','bot']}],
- [{t:'HOW SITES STORE PASSWORDS',x:'A well-run site never stores your password. It stores a hash: a scrambled fingerprint that can\'t be run backwards.',v:'hash'},
-  {t:'INCOMING: RAINBOW TABLES',x:'So attackers precompute the hashes of billions of common passwords. With a stolen list of hashes, cracking becomes a simple lookup.',v:'rainbow'},
-  {t:'SALT BREAKS THE TABLE',x:'A salt is random data mixed into each password before hashing. Same password, different hash for every user, so precomputed tables are useless.',v:'salt'},
-  {t:'YOUR MOVE',x:'RAINBOW ships hit very hard. Buy SALT in the Password tab to cut their damage by 80%.',v:'ships',ships:['rainbow']}],
- [{t:'INCOMING: PHISHING',x:'Why crack a password when you can ask for it? A phishing page copies a real login screen and records whatever you type.',v:'phish'},
-  {t:'STRENGTH WON\'T SAVE YOU',x:'A 100-bit password typed into a fake site is stolen instantly. Check the address before logging in, and never reuse a password: one leak unlocks every site.',v:'reuse'},
-  {t:'TWO FACTORS',x:'Two-factor authentication adds a second proof, like a code from an app or a security key. A stolen password alone is no longer enough.',v:'tfa'},
-  {t:'YOUR MOVE',x:'PHISH ships ignore your bits and steal 15% of your shield. Each 2FA token blocks one per wave.',v:'ships',ships:['phish']}],
- [{t:'INCOMING: GPU FARM',x:'Graphics cards test simple hashes at enormous speed, and attackers rent whole racks of them. Guess rates climb every year.',v:'gpu'},
-  {t:'MAKE EVERY GUESS EXPENSIVE',x:'Key stretching (bcrypt, scrypt, Argon2) makes each hash deliberately slow. The same hardware manages vastly fewer guesses.',v:'stretch'},
-  {t:'THE REAL-WORLD LOADOUT',x:'Long random passphrases, a different one for every site, kept in a password manager, with 2FA switched on. That\'s the whole game.',v:'loadout'},
-  {t:'YOUR MOVE',x:'Everything attacks at once, with a GPU boss every 3rd wave. Bring every tower you have.',v:'ships',ships:['gpu']}],
+ [{s:'k',t:'ENTROPILIS',x:'Warden, welcome to Entropilis, the last city that runs on randomness. Every secret here sleeps under the Dome, and the Dome is only as strong as its password.',v:'city'},
+  {s:'maxwell',t:'A MESSAGE ON EVERY SCREEN',x:'"Noise. Your whole city is noise. I am Maxwell, and I sort. Soon every secret in Entropilis will be guessable."',v:'demon'},
+  {s:'k',t:'INCOMING: BRUTE FORCE',x:'His first lieutenant, the Grinder, is at the Gate. Brute force isn\'t clever: it tries every possible password, one after another, until one fits.',v:'brute'},
+  {s:'k',t:'LENGTH MULTIPLIES THE WORK',x:'Each extra character multiplies the possibilities by the size of the character pool. Length is the cheapest strength there is.',v:'pool'},
+  {s:'k',t:'BITS = SHIELD',x:'Strength is measured in bits of entropy. Each bit doubles the guesses needed. Here, every bit is 1 point of Dome HP.',v:'bits'},
+  {s:'k',t:'YOUR MOVE',x:'Drones that reach the Dome latch on and drain bits every second until your towers shoot them off. Hold the Gate for 8 waves. Then the Grinder comes himself.',v:'ships',ships:['brute']}],
+ [{s:'k',t:'THE ARCHIVE',x:'The Gate held. But Lexicon has broken into the Archive, where every leaked password in history is kept. Attackers try those first.',v:'wordlist'},
+  {s:'lexicon',t:'A VOICE IN THE STACKS',x:'"Summer2024! P@ssw0rd. Dragon123. You all think you\'re being clever. You\'re all being the same."',v:'pattern'},
+  {s:'k',t:'CLEVER IS NOT RANDOM',x:'Crackers try words, l33t swaps and years first. From now on the Dome scores your password the way an attacker guesses it: words and patterns are worth far fewer bits.',v:'segs'},
+  {s:'k',t:'NEVER REUSE',x:'Lexicon also holds breach dumps. STUFFER drones try old passwords everywhere. In this city, a password cracked in a lost run is leaked forever.',v:'reuse'},
+  {s:'k',t:'YOUR MOVE',x:'Dictionary drones and botnets drain 2× if your password has words or patterns. Stuffers only hurt if you reuse a cracked password.',v:'ships',ships:['dict','bot','stuff']}],
+ [{s:'k',t:'THE VAULTS',x:'The Vaults store hashes, never passwords. A hash is a scrambled fingerprint that can\'t be run backwards.',v:'hash'},
+  {s:'prism',t:'PRISM',x:'"Why run it backwards? I hashed every short password years ago. Show me a hash and I\'ll just look it up."',v:'rainbow'},
+  {s:'k',t:'SALT BREAKS THE TABLE',x:'Salt is random data mixed into each password before hashing. Same password, different hash per user, so a precomputed table is useless. SALT is now in your Password tab.',v:'salt'},
+  {s:'k',t:'LENGTH BEATS TABLES TOO',x:'Tables are enormous, so they only cover short passwords: here, up to 9 characters. Go longer and Prism has nothing to look up.',v:'tablelen'},
+  {s:'k',t:'YOUR MOVE',x:'Rainbow drones are armored and grab shield on contact. With SALT or 10+ characters, they fall back to brute force before they reach you.',v:'ships',ships:['rainbow']}],
+ [{s:'angler',t:'URGENT: ACCOUNT SUSPENDED',x:'"Dear Warden, unusual sign-in detected. Verify your password at the link below within 24 hours or lose access."',v:'phish'},
+  {s:'k',t:'STRENGTH WON\'T SAVE YOU',x:'Phishing skips cracking entirely. A 100-bit password typed into a fake site is stolen instantly. Check the address, and distrust urgency.',v:'url'},
+  {s:'k',t:'TWO FACTORS',x:'2FA adds a second proof, like a code from an app. A stolen password alone isn\'t enough. 2FA CODES are now in your Password tab.',v:'tfa'},
+  {s:'k',t:'THE PROXY TRICK',x:'The Angler\'s proxies sit between you and the real site and relay your code in real time. Codes can be phished. A SECURITY KEY checks the real address, so it can\'t be.',v:'proxy'},
+  {s:'k',t:'YOUR MOVE',x:'PHISH and PROXY drones ignore your bits and steal 15% of your shield. 2FA codes block PHISH. Only a SECURITY KEY blocks PROXY.',v:'ships',ships:['phish','proxy']}],
+ [{s:'maxwell',t:'THE FOUNDRY',x:'"Welcome to my Foundry, Warden. A trillion guesses a second, rented by the hour. Your city\'s noise ends here."',v:'gpu'},
+  {s:'k',t:'MAKE EVERY GUESS EXPENSIVE',x:'Key stretching (bcrypt, scrypt, Argon2) makes each hash deliberately slow. The same GPUs manage a tiny fraction of the guesses. KEY STRETCHING is now in your Password tab.',v:'stretch'},
+  {s:'k',t:'LET A MACHINE REMEMBER',x:'Nobody can remember 20 random characters for every site. A password manager can. The PASSWORD VAULT upgrade generates them for you.',v:'vault'},
+  {s:'k',t:'THE REAL-WORLD LOADOUT',x:'Long and random, different for every site, kept in a password manager, with phishing-resistant 2FA. That\'s how a city stays unguessable.',v:'loadout'},
+  {s:'k',t:'YOUR MOVE',x:'Everything attacks at once, with a GPU rig every 3rd wave. Then Maxwell himself.',v:'ships',ships:['gpu']}],
 ];
+/* ---------- boss dialog ---------- */
+let dlgOn=false,dlgQ=[],dlgDone=null,dlgT=null,dlgTyping=false,dlgCur='',dlgN=0;
+function dlg(lines,done){clearInterval(dlgT);dlgQ=lines.slice();dlgN=lines.length;dlgDone=done||null;dlgOn=true;$('dlg').classList.add('on');dlgNext()}
+function dlgNext(){clearInterval(dlgT);const l=dlgQ.shift();if(!l){dlgEnd();return}const sp=spk(l[0]);$('dlg').classList.toggle('foe',sp.foe);$('dWho').textContent=sp.n;$('dWho').style.color=sp.c;$('dNum').textContent=`${dlgN-dlgQ.length}/${dlgN}`;dlgCur=l[1];
+ const t=$('dTxt');t.textContent='';let k=0;dlgTyping=true;dlgT=setInterval(()=>{k+=2;t.textContent=dlgCur.slice(0,k);if(k%8===0)sfx('key',0);if(k>=dlgCur.length){clearInterval(dlgT);dlgTyping=false}},22);
+ $('dNext').textContent=dlgQ.length?'NEXT ▸':'CONTINUE ▸'}
+function dlgEnd(){clearInterval(dlgT);dlgTyping=false;dlgOn=false;$('dlg').classList.remove('on');const d=dlgDone;dlgDone=null;lt=performance.now();d&&d()}
+const dlgSkip=()=>{dlgQ=[];dlgEnd()};
+$('dNext').onclick=()=>{if(dlgTyping){clearInterval(dlgT);dlgTyping=false;$('dTxt').textContent=dlgCur;return}sfx('lock',0);dlgNext()};
+$('dSkip').onclick=dlgSkip;
 const fmtBig=n=>n<1e6?fmt(n):n<1e9?(n/1e6).toFixed(1)+' million':n<1e12?(n/1e9).toFixed(1)+' billion':n<1e15?(n/1e12).toFixed(1)+' trillion':n.toExponential(1);
 const timers=()=>{const a=[];let raf=0;return{iv:(f,ms)=>a.push(setInterval(f,ms)),to:(f,ms)=>a.push(setTimeout(f,ms)),raf:f=>{const l=t=>{if(f(t)!==false)raf=requestAnimationFrame(l)};raf=requestAnimationFrame(l)},clear:()=>{a.forEach(i=>{clearInterval(i);clearTimeout(i)});cancelAnimationFrame(raf)}}};
 const q=(v,s)=>v.querySelector(s);
@@ -738,9 +850,33 @@ const VIS={
  stretch(v){const T=timers();
   v.innerHTML='<div style="width:88%;text-align:left"><div class="vsm">fast hash (MD5, SHA-1)</div><div style="border:1px solid var(--g3)"><div class="hbar" id="s1" style="background:var(--red);box-shadow:0 0 8px var(--red)"></div></div><div class="vsm" style="margin-top:12px">key-stretched hash (bcrypt)</div><div style="border:1px solid var(--g3)"><div class="hbar" id="s2"></div></div><div class="vsm" id="sx" style="margin-top:12px">&nbsp;</div></div>';
   T.to(()=>q(v,'#s1').style.width='100%',300);T.to(()=>q(v,'#s2').style.width='1%',1100);T.to(()=>q(v,'#sx').innerHTML='<span class="hl">same GPU, a tiny fraction of the guesses</span>',1800);return T.clear},
- loadout(v){const T=timers(),L=['16+ characters, random','different for every site','kept in a password manager','2FA switched on'];
+ loadout(v){const T=timers(),L=['16+ characters, random','different for every site','kept in a password manager','2FA, ideally a security key','sites: salt + slow hashing'];
   v.innerHTML=`<div class="chk">${L.map(x=>`<div><span class="hl">✓</span> ${x}</div>`).join('')}</div>`;
   [...v.querySelectorAll('.chk div')].forEach((d,i)=>T.to(()=>{d.classList.add('in');sfx('buy',0)},300+i*650));return T.clear},
+ city(v){const T=timers(),c=document.createElement('canvas');v.appendChild(c);const w=v.clientWidth,h=v.clientHeight,k=c.getContext('2d');c.width=w*DPR;c.height=h*DPR;k.setTransform(DPR,0,0,DPR,0,0);
+  const B=[];let x=0;while(x<w){const bw=14+Math.random()*24,bh=26+Math.random()*95*(1-Math.abs(x/w-.5)*1.2);B.push({x,bw,bh});x+=bw+2}
+  T.raf(t=>{k.clearRect(0,0,w,h);k.strokeStyle='#39ff6a';k.shadowColor='#39ff6a';k.shadowBlur=14;k.globalAlpha=.55+.25*Math.sin(t/400);k.lineWidth=2;k.beginPath();k.arc(w/2,h+20,h*.95,Math.PI,0);k.stroke();k.globalAlpha=1;k.shadowBlur=0;
+   for(const b of B){k.fillStyle='#04160a';k.strokeStyle='#1fae47';k.lineWidth=1;k.fillRect(b.x,h-b.bh,b.bw,b.bh);k.strokeRect(b.x+.5,h-b.bh+.5,b.bw-1,b.bh);
+    for(let yy=h-b.bh+6;yy<h-6;yy+=9)for(let xx=b.x+4;xx<b.x+b.bw-4;xx+=7){if(hash(xx,yy+Math.floor(t/1400+xx*.01))>.55){k.fillStyle=hash(yy,xx)>.85?'#ffb000':'#39ff6a';k.fillRect(xx,yy,3,4)}}}
+   k.fillStyle='#e6ffe9';k.shadowColor='#39ff6a';k.shadowBlur=10;k.font='28px VT323, monospace';k.textAlign='center';k.fillText('E N T R O P I L I S',w/2,30);k.shadowBlur=0});return T.clear},
+ demon(v){const T=timers(),a=[...'q7#Zk!m2Xv9@pL4w'];let j=0,pass=0;
+  v.innerHTML='<div class="vsm">MAXWELL SORTS THE NOISE</div><div class="vbig" id="dm" style="font-size:38px;color:#ff3bd1;text-shadow:0 0 10px #ff3bd1"></div><div class="vsm" id="dn">&nbsp;</div>';const el=q(v,'#dm');el.textContent=a.join('');
+  T.iv(()=>{for(let n=0;n<3;n++){if(a[j]>a[j+1])[a[j],a[j+1]]=[a[j+1],a[j]];j++;if(j>=a.length-1-pass){j=0;pass++}if(pass>=a.length-1){T.clear();q(v,'#dn').innerHTML='<span class="hr">perfect order = zero entropy = every secret guessable</span>';sfx('deny',0);break}}el.textContent=a.join('');sfx('key',0)},90);return T.clear},
+ segs(v){const T=timers(),ex=['Summer2024!','P@ssw0rd1','dragon123','k7#Qv2mR!x'];
+  v.innerHTML=`<div class="vsm">BITS AS A CRACKER COUNTS THEM</div><table class="vt">${ex.map(e=>{const a=analyze(e);return`<tr><td><span class="segs" style="font-size:22px">${a.segs.map(x=>`<span class="${x.kind}">${esc(x.s)}</span>`).join('')}</span></td><td>${a.bits.toFixed(0)} bits</td></tr>`}).join('')}</table><div class="vsm"><span class="hl">word</span> · <span class="hc">pattern</span> · <span style="color:#ff3bd1">year</span> · random</div>`;
+  [...v.querySelectorAll('tr')].forEach((r,i)=>T.to(()=>{r.classList.add('in');sfx('lock',0)},300+i*600));return T.clear},
+ tablelen(v){const T=timers(),rows=[6,7,8,9,10,12];
+  v.innerHTML=`<div class="vsm">PRISM'S TABLE · a-z and 0-9</div><table class="vt">${rows.map(n=>`<tr><td>${n} chars · ${fmtBig(36**n)}</td><td style="color:${n>9?'var(--g)':'var(--red)'}">${n>9?'✕ too big to store':'✓ in table'}</td></tr>`).join('')}</table>`;
+  [...v.querySelectorAll('tr')].forEach((r,i)=>T.to(()=>{r.classList.add('in');sfx(i>3?'buy':'deny',0)},300+i*500));return T.clear},
+ url(v){const T=timers(),rows=[['bank.example','✓ the real one'],['bank-example.com','✕ lookalike'],['bank.example.verify-id.io','✕ real name, wrong site'],['bank.examp1e','✕ 1 instead of l']];
+  v.innerHTML=`<div class="vsm">WHICH ADDRESS IS YOUR BANK?</div><table class="vt">${rows.map(r=>`<tr><td>${r[0]}</td><td style="color:${r[1][0]==='✓'?'var(--g)':'var(--red)'}">${r[1]}</td></tr>`).join('')}</table>`;
+  [...v.querySelectorAll('tr')].forEach((r,i)=>T.to(()=>{r.classList.add('in');sfx('lock',0)},300+i*700));return T.clear},
+ proxy(v){const T=timers(),box=t=>`<div class="mock" style="width:auto;padding:4px 6px;text-align:center">${t}</div>`;
+  v.innerHTML=`<div class="vsm">ADVERSARY-IN-THE-MIDDLE</div><div style="display:flex;align-items:center;gap:4px;font-size:20px;width:96%;justify-content:space-between">${box('YOU')}<span class="hl">⇄</span>${box('<span class="hr">PROXY</span>')}<span class="hl">⇄</span>${box('REAL SITE')}</div><div class="chk" style="font-size:19px">${['password → relayed ✓','2FA code 482 913 → relayed ✓','<span class="hr">attacker is logged in</span>','<span class="hc">security key: "this isn\'t the real site" → refuses</span>'].map(x=>`<div>${x}</div>`).join('')}</div>`;
+  [...v.querySelectorAll('.chk div')].forEach((d,i)=>T.to(()=>{d.classList.add('in');sfx(i===2?'deny':'lock',0)},400+i*800));return T.clear},
+ vault(v){const T=timers(),sites=['shop.example','mail.example','bank.example','game.example'],cs='abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789#$%&@!';
+  v.innerHTML=`<div class="vsm">ONE VAULT · A DIFFERENT RANDOM PASSWORD PER SITE</div><table class="vt">${sites.map(x=>`<tr><td>${x}</td><td style="color:var(--cyan)"></td></tr>`).join('')}</table>`;
+  [...v.querySelectorAll('tr')].forEach((r,i)=>T.to(()=>{r.classList.add('in');r.lastChild.textContent=Array.from({length:14},()=>cs[Math.random()*cs.length|0]).join('');sfx('lock',0)},300+i*600));return T.clear},
  ships(v,fr){const T=timers(),c=document.createElement('canvas');v.appendChild(c);const w=v.clientWidth,h=v.clientHeight,k=c.getContext('2d');c.width=w*DPR;c.height=h*DPR;k.setTransform(DPR,0,0,DPR,0,0);
   const n=fr.ships.length,sh=fr.ships.map((t,i)=>({type:t,x:w*(i+.5)/n,y:42,r:t==='gpu'?24:SHIP[t].r*1.4,ang:Math.PI/2,t:i,ch:'w',hit:0}));
   T.raf(()=>{k.clearRect(0,0,w,h);for(const s of sh){s.t+=.016;s.y=44+Math.sin(s.t*2)*5;shipBody(k,s,shipCol(s));
@@ -751,7 +887,7 @@ const VIS={
 let cutI=0,cutL=0,cutClean=null,cutDone=null,typeT=null,typing=false;
 function playCut(l,done){cutL=l;cutI=0;cutDone=done;show('cut');cutFrame()}
 function cutFrame(){const fr=CUTS[cutL][cutI];cutClean&&cutClean();cutClean=null;
- $('cutHead').textContent=`INTEL // LEVEL ${pad(cutL+1)}`;$('cutDots').innerHTML=CUTS[cutL].map((_,i)=>`<i class="${i<=cutI?'on':''}"></i>`).join('');
+ $('cutHead').textContent=`INTEL // ${pad(cutL+1)} ${LEVELS[cutL].dist}`;const sp=fr.s?spk(fr.s):null;$('cutWho').textContent=sp?'▸ '+sp.n:'';$('cutWho').style.color=sp?sp.c:'';$('cutDots').innerHTML=CUTS[cutL].map((_,i)=>`<i class="${i<=cutI?'on':''}"></i>`).join('');
  $('cutTitle').textContent=fr.t;const v=$('cutVis');v.innerHTML='';cutClean=VIS[fr.v](v,fr)||null;
  const p=$('cutText');p.textContent='';let k=0;typing=true;clearInterval(typeT);
  typeT=setInterval(()=>{k+=2;p.textContent=fr.x.slice(0,k);if(k%8===0)sfx('key',0);if(k>=fr.x.length){clearInterval(typeT);typing=false}},22);
@@ -788,8 +924,8 @@ const TUT_COMPOSE=[
  {k:'HOW TO PLAY · 5/5',el:'#deploy',text:'Tap ENCRYPT & DEPLOY to start the run.'},
 ];
 const TUT_GAME=()=>[
- {k:'HOW TO PLAY · 1/6',rect:()=>({x:8,y:SAT+2,w:W-16,h:44}),text:'This bar is your shield. Its HP is your password\'s entropy. Ships that reach the shield drain it. Hit zero and your password is cracked.'},
- {k:'HOW TO PLAY · 2/6',rect:()=>{const[x,y]=tPos(TOWERS[0]);return{x:x-18,y:y-18,w:36,h:36}},round:true,text:'This is your FIREWALL tower. Towers aim and fire on their own. You don\'t tap the ships.'},
+ {k:'HOW TO PLAY · 1/6',rect:()=>({x:8,y:SAT+2,w:W-16,h:44}),text:'This bar is the Dome\'s shield. Its HP is your password\'s entropy. Drones that reach the Dome latch on and drain bits every second until your towers shoot them off. Hit zero and your password is cracked.'},
+ {k:'HOW TO PLAY · 2/6',rect:()=>{const[x,y]=tPos(TOWERS[0]);return{x:x-18,y:y-18,w:36,h:36}},round:true,text:'This is your FIREWALL tower. Towers aim and fire on their own, closest drone first. You don\'t tap the drones.'},
  {k:'HOW TO PLAY · 3/6',rect:()=>{const[x,y]=tPos(TOWERS[0]),g=tStats(TOWERS[0]).range;return{x:x-g,y:y-g,w:g*2,h:g*2}},round:true,tipY:.12,text:'The circle is its range. A tower can only hit ships inside its circle. Every tower you add gets its own circle.'},
  {k:'HOW TO PLAY · 4/6',rect:()=>({x:8,y:H-SAB-100,w:220,h:30}),text:'Kills earn ◇ cycles. You start each run with a few.'},
  {k:'HOW TO PLAY · 5/6',el:'#bar',text:'Spend cycles here during the run: DMG, fire RATE, RANGE, or PATCH to repair. Prices rise as you buy, and these reset when the run ends.'},
@@ -804,7 +940,7 @@ const TUT_SHOP=[
 /* ---------- loops ---------- */
 let lt=performance.now(),barT=0;
 function loop(t){const dt=Math.min(.05,(t-lt)/1000);lt=t;
- if(G.active){const n=S.speed*2,d=dt*S.speed/n;if(!coachOn)for(let i=0;i<n&&G.active;i++)update(d);if(G.active){draw();if((barT+=dt)>.2){barT=0;renderBar()}}}
+ if(G.active){const n=S.speed*2,d=dt*S.speed/n;if(!coachOn&&!dlgOn)for(let i=0;i<n&&G.active;i++)update(d);if(G.active){draw();if((barT+=dt)>.2){barT=0;renderBar()}}}
  requestAnimationFrame(loop)}
 const GL='アイウエオカキクケコサシスセソタチツテトナニヌネノ0123456789ABCDEF<>/*#$%';
 setInterval(()=>{if(document.hidden||!W)return;bx.fillStyle='rgba(2,8,3,.12)';bx.fillRect(0,0,W,H);bx.font='16px VT323, monospace';
