@@ -1,0 +1,72 @@
+// Turns analysed games into habits, endgame records and a training session.
+import { THEMES } from './analyze.js';
+
+// 95% range for a score, so ten games don't get to look like a hundred.
+export function scoreRange(wins, draws, total) {
+  if (!total) return null;
+  const p = (wins + draws / 2) / total, z = 1.96, d = 1 + (z * z) / total;
+  const mid = (p + (z * z) / (2 * total)) / d;
+  const half = (z * Math.sqrt((p * (1 - p)) / total + (z * z) / (4 * total * total))) / d;
+  return { score: Math.round(p * 100), low: Math.round((mid - half) * 100), high: Math.round((mid + half) * 100) };
+}
+
+export function habits(games, moments) {
+  const done = games.filter((g) => g.analyzed_at).sort((a, b) => b.played_at - a.played_at);
+  const order = new Map(done.map((g, i) => [g.id, i]));
+  const window = Math.min(30, Math.floor(done.length / 2));
+  const by = {};
+  for (const m of moments) {
+    if (m.kind !== 'mistake' || !order.has(m.game_id)) continue;
+    const h = (by[m.theme] ||= { theme: m.theme, ...THEMES[m.theme], count: 0, cost: 0, lowTime: 0, recent: 0, before: 0, games: new Set(), ids: [] });
+    h.count++; h.cost += m.win_loss; h.lowTime += m.low_time; h.games.add(m.game_id); h.ids.push(m.id);
+    const at = order.get(m.game_id);
+    if (at < window) h.recent++; else if (at < window * 2) h.before++;
+  }
+  return Object.values(by).map((h) => ({
+    ...h, games: h.games.size, costPerGame: h.cost / done.length,
+    // Only call a trend when there are enough games and the change is bigger than noise.
+    trend: window < 10 ? null : {
+      window, recent: h.recent, before: h.before,
+      clear: Math.abs(h.recent - h.before) > 1.96 * Math.sqrt(Math.max(1, h.recent + h.before)),
+    },
+  })).sort((a, b) => b.cost - a.cost);
+}
+
+export function endgameTable(games, { levelOnly }) {
+  const by = {};
+  for (const g of games) for (const e of g.summary?.endgames || []) {
+    if (levelOnly && (e.start < 40 || e.start > 60)) continue;
+    const r = (by[e.sig] ||= { sig: e.sig, win: 0, draw: 0, loss: 0, total: 0 });
+    r[g.result]++; r.total++;
+  }
+  return Object.values(by).map((r) => ({ ...r, range: scoreRange(r.win, r.draw, r.total) })).sort((a, b) => b.total - a.total);
+}
+
+export function openingTable(games) {
+  const by = {};
+  for (const g of games) {
+    if (!g.opening) continue;
+    const name = g.opening.split(' ').slice(0, 3).join(' ');
+    const r = (by[g.color + name] ||= { name, color: g.color, win: 0, draw: 0, loss: 0, total: 0 });
+    r[g.result]++; r.total++;
+  }
+  return Object.values(by).filter((r) => r.total >= 3).map((r) => ({ ...r, range: scoreRange(r.win, r.draw, r.total) })).sort((a, b) => b.total - a.total);
+}
+
+const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+
+// Six positions: about half on the focus, some other mistakes, and at least one you got right,
+// so you can't assume there's always a trick to find.
+export function session(moments, focus, size = 6) {
+  const now = Date.now();
+  const due = moments.filter((m) => m.due_at <= now);
+  const rank = (a, b) => (b.due_at > 0) - (a.due_at > 0) || b.win_loss - a.win_loss;
+  const isFocus = (m) => focus && (focus.theme ? m.theme === focus.theme : m.material === focus.material);
+  const mistakes = due.filter((m) => m.kind === 'mistake');
+  const focused = mistakes.filter(isFocus).sort(rank);
+  const rest = mistakes.filter((m) => !isFocus(m)).sort(rank);
+  const controls = shuffle(due.filter((m) => m.kind === 'control'));
+  const pick = [...focused.splice(0, 3), ...controls.splice(0, 1), ...rest.splice(0, 2)];
+  for (const pool of [focused, rest, controls]) while (pick.length < size && pool.length) pick.push(pool.shift());
+  return shuffle(pick.slice(0, size)).map((m) => m.id);
+}
