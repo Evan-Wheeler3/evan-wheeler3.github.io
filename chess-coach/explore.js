@@ -1,3 +1,4 @@
+import { lessons } from './lessons.js?v=12';
 import { Chess } from './lib/chess.js';
 import { passTurn, toSan } from './analyze.js';
 
@@ -77,6 +78,46 @@ export function explore(el, board, getEngine, player, facts) {
     jump(tree[0],0);
   }
 
+  function clearHighlights() {
+    board.el.querySelectorAll('.lesson-square').forEach(s=>s.classList.remove('lesson-square'));
+  }
+
+  function teach(ideas) {
+    if (!ideas.length) return;
+    const block=document.createElement('div');
+    block.className='lesson';
+    const more=document.createElement('details');
+    const summary=document.createElement('summary');
+    summary.textContent='More ideas';
+    more.append(summary);
+    for (const [i,idea] of ideas.slice(0,3).entries()) {
+      const heading=document.createElement('strong');
+      heading.textContent=idea.title;
+      const body=document.createElement('p');
+      body.textContent=idea.text;
+      const button=document.createElement('button');
+      button.className='link';
+      button.textContent='Show squares';
+      button.setAttribute('aria-pressed','false');
+      button.onclick=()=>{
+        const active=button.getAttribute('aria-pressed')==='true';
+        clearHighlights();
+        for (const b of block.querySelectorAll('button')) {
+          b.setAttribute('aria-pressed','false');
+          b.textContent='Show squares';
+        }
+        if (active) return;
+        for (const square of idea.squares) board.el.querySelector('[data-square="'+square+'"]')?.classList.add('lesson-square');
+        board.el.scrollIntoView({block:'center'});
+        button.setAttribute('aria-pressed','true');
+        button.textContent='Hide squares';
+      };
+      (i?more:block).append(heading,body,button);
+    }
+    if (ideas.length>1) block.append(more);
+    finding.append(block);
+  }
+
   function jump(target, at, analyze = true) {
     revision++;
     branch=target;
@@ -146,6 +187,7 @@ export function explore(el, board, getEngine, player, facts) {
   }
 
   async function explain(at) {
+    clearHighlights();
     const ticket=++revision;
     const current=()=>ticket===revision && el.isConnected;
     const c=replay(branch.fen,branch.moves.slice(0,at));
@@ -212,11 +254,23 @@ export function explore(el, board, getEngine, player, facts) {
         }
       }
       finding.replaceChildren();
+      let analysis=finding;
+      if (san && !terminal) {
+        const ideas=lessons(c.fen(),san,played.line,played===rows[0]);
+        teach(ideas);
+        if (ideas.length) {
+          analysis=document.createElement('details');
+          const heading=document.createElement('summary');
+          heading.textContent='Stockfish line · '+played.line.slice(0,4).join(' ');
+          analysis.append(heading);
+          finding.append(analysis);
+        }
+      }
       for (const text of [notes.join(' '),comparisons.join(' ')]) {
         if (!text) continue;
         const p=document.createElement('p');
         p.textContent=text;
-        finding.append(p);
+        analysis.append(p);
       }
       const hint=document.createElement('small');
       hint.textContent='Deeper Stockfish search · Tap a move to follow its line. Scores may differ from the quick bar.';

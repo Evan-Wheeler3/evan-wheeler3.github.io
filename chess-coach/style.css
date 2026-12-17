@@ -247,3 +247,8 @@ main {padding-bottom:calc(104px + env(safe-area-inset-bottom))}
   .readings span {display:flex;justify-content:space-between;gap:3px}
   .readings {grid-template-columns:1fr}
 }
+.lesson {margin-bottom:12px;padding-bottom:10px;border-bottom:1px solid var(--line)}
+.lesson strong,.finding>strong {display:block;color:var(--navy);font-size:1rem;margin-bottom:5px}
+.lesson details {margin:0}
+.lesson .link {font-size:.92rem;min-height:44px}
+.board .sq.lesson-square {outline:4px solid #ffbd31;outline-offset:-5px;box-shadow:inset 0 0 0 7px #372b1c}

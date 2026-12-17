@@ -1,6 +1,6 @@
-import { explore } from './explore.js?v=11';
-import { report, transfer, breakdown } from './journey.js?v=11';
-import { compare, lenses, profile, week, memory } from './studio.js?v=11';
+import { explore } from './explore.js?v=12';
+import { report, transfer, breakdown } from './journey.js?v=12';
+import { compare, lenses, profile, week, memory } from './studio.js?v=12';
 import { Chess } from './lib/chess.js';
 import { getEngine } from './engine.js';
 import { Board } from './board.js';

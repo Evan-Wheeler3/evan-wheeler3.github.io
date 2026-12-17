@@ -109,3 +109,45 @@ test('saved percentages remain distinct from live evaluations and use the player
   assert.deepEqual(storedReading(0,'w'),{label:'Saved · Black 100%',width:0});
   assert.equal(storedReading(undefined,'b'),null);
 });
+
+import {lessons} from './lessons.js';
+const topics=(fen,san,line)=>lessons(fen,san,line).map(i=>i.title);
+test('bishop example prioritizes the revealed attack and mate over a misleading pin',()=>{
+  const fen='r2r2k1/2q2ppp/4p3/p1B1P3/P1bP4/6Q1/5P1P/2R1R1K1 b - - 2 1';
+  const ideas=lessons(fen,'Bd5',['Bd5','Bf8','Rxf8','Rxc7']);
+  assert.equal(ideas[0].title,'Discovered attack');
+  assert.match(ideas[0].text,/Qxg7#/);
+  assert.ok(!ideas.some(i=>i.title==='Relative pin'));
+  assert.equal(lessons(fen,'f5')[0].title,'King safety');
+});
+test('fork, pin and skewer describe different geometries',()=>{
+  assert.ok(topics('4k2r/8/8/4N3/8/8/P7/K7 w - - 0 1','Nf7').includes('Fork')===false);
+  assert.ok(topics('4k2r/8/8/1N6/8/8/P7/K7 w - - 0 1','Nc7+').includes('Fork')===false);
+  assert.ok(topics('r3k3/8/8/1N6/8/8/P7/K7 w - - 0 1','Nc7+').includes('Fork'));
+  assert.ok(topics('4k3/4n3/8/8/8/8/P7/K2R4 w - - 0 1','Re1').includes('Absolute pin'));
+  assert.ok(topics('4r3/4k3/8/8/8/8/P7/K2R4 w - - 0 1','Re1+').includes('Skewer'));
+});
+test('pawn races and rook placement',()=>{
+  assert.ok(topics('7k/8/8/3P4/8/8/8/K1R5 w - - 0 1','Rd1').includes('Rook behind a passer'));
+  assert.ok(topics('7k/8/8/3P4/8/8/8/K1R5 w - - 0 1','d6').includes('Passed pawn'));
+  assert.ok(topics('7k/8/8/3P4/8/8/8/K1R5 w - - 0 1','Re1').includes('Open file'));
+  assert.ok(topics('7k/8/8/3P4/8/8/8/K1R5 w - - 0 1','Kb2').includes('Active king'));
+});
+test('opening principles and pawn-supported outposts',()=>{
+  const ideas=topics(new Chess().fen(),'Nf3');
+  assert.equal(ideas[0],'Development');
+  assert.ok(ideas.includes('Piece activity') && ideas.includes('Central control'));
+  assert.ok(topics('7k/8/8/8/2P5/5N2/8/K7 w - - 0 1','Nd4').includes('Outpost')===false);
+  assert.ok(topics('7k/8/8/8/2P5/2N5/8/K7 w - - 0 1','Nd5').includes('Outpost'));
+});
+test('overload, pawn damage and queen trades',()=>{
+  assert.ok(topics('7k/8/8/8/2n1n3/3q4/8/K1R2R2 w - - 0 1','Rfe1').includes('Possible overload'));
+  assert.ok(topics('7k/8/8/8/8/2n5/1PP5/K7 w - - 0 1','bxc3').includes('Doubled pawns'));
+  assert.ok(topics('4k3/4q3/8/8/8/8/P7/K3Q3 w - - 0 1','Qxe7+',['Qxe7+','Kxe7']).includes('Queen trade'));
+});
+test('material concessions require a Stockfish preference and an actual capture',()=>{
+  const fen='6k1/5ppp/8/8/2B5/8/8/6K1 w - - 0 1';
+  const line=['Bxf7+','Kxf7','Kf2'];
+  assert.ok(lessons(fen,line[0],line,true).some(i=>i.title==='Possible sacrifice'));
+  assert.ok(!topics(fen,line[0],line).includes('Possible sacrifice'));
+});
