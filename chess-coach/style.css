@@ -209,3 +209,18 @@ main {padding-bottom:calc(104px + env(safe-area-inset-bottom))}
 #summary .recap .rule {margin:8px 0 12px}
 #summary .recap #feedback:empty {display:none}
 #summary .verdict h2 {line-height:1.2}
+
+/* Follow a line or try a different move on the same board. */
+#detail .lineplay p {display:flex;flex-wrap:wrap;gap:3px}
+#detail .lineplay p button {background:var(--bg);border:1px solid var(--line);border-radius:8px;font-weight:600;padding:5px 7px;min-height:36px;cursor:pointer}
+#detail .lineplay p button[aria-pressed=true] {background:var(--navy);color:var(--on-navy)}
+.explore {margin:8px 0 18px}
+.explore .turn,.explore small {display:block;color:var(--soft);font-size:.88rem}
+.explore .tools {display:flex;gap:8px;margin:8px 0}
+.explore .tools .btn {flex:1;padding:7px;font-size:.94rem;color:var(--navy)}
+.explore .finding:not(:empty) {background:var(--card);padding:14px;border-left:4px solid var(--navy);border-radius:8px;margin:10px 0}
+.explore .choices .chip {margin:6px 5px 6px 0}
+.explore select {display:block;width:100%;margin-bottom:8px}
+.explore .source {margin-top:8px}
+.explore .finding p {margin:0}
+.explore .finding p+p {border-top:1px solid var(--line);padding-top:8px;margin-top:8px}

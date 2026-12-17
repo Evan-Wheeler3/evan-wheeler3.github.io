@@ -63,3 +63,18 @@ test('session sizes respect due dates and never repeat positions',()=>{
 test('mastery overlaps scheduled review but never inflates available counts',()=>{
   assert.deepEqual(library([{due_at:0},{due_at:10,streak:3},{due_at:12,streak:4}],10),{fresh:1,review:1,mastered:2,ready:2});
 });
+
+import {changes,score} from './explore.js';
+test('bishop retreat exposes the queen and allows a mating threat',()=>{
+  const fen='r2r2k1/2q2ppp/4p3/p1B1P3/P1bP4/6Q1/5P1P/2R1R1K1 b - - 2 1';
+  assert.match(changes(fen,'f5').join(' '),/queen on c7 now defends the pawn on g7/);
+  const c=new Chess(fen);
+  c.move('Bd5');
+  const notes=changes(c.fen(),'Bf8').join(' ');
+  assert.match(notes,/rook on c1 now attacks the queen on c7/);
+  assert.match(notes,/Qxg7#/);
+});
+test('branch evaluations retain the original player perspective',()=>{
+  assert.equal(score({cp:526},'w','b'),'-5.26');
+  assert.equal(score({mate:-2},'b','b'),'Mate against Black in 2');
+});

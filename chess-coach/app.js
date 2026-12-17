@@ -1,5 +1,6 @@
-import { report, transfer, breakdown } from './journey.js?v=8';
-import { compare, lenses, profile, week, memory } from './studio.js?v=8';
+import { explore } from './explore.js?v=9';
+import { report, transfer, breakdown } from './journey.js?v=9';
+import { compare, lenses, profile, week, memory } from './studio.js?v=9';
 import { Chess } from './lib/chess.js';
 import { Engine } from './engine.js';
 import { Board } from './board.js';
@@ -493,22 +494,14 @@ function momentDetail(el, m, { asked = [], pick = null, plan = '' } = {}) {
   el.innerHTML = `<div class="chips" role="tablist" aria-label="Lines">${lines.map((l, i) => `<button class="chip" role="tab" data-line="${i}" aria-selected="${!i}">${esc(l.name)}</button>`).join('')}</div>
     <div class="b"></div><div class="lineplay"><button class="btn" data-step="-1" aria-label="Back one move">‹</button><p class="num"></p><button class="btn" data-step="1" aria-label="Forward one move">›</button></div>
     <section class="card coach"><p class="soft">The coach is looking at this…</p></section>
-    <section class="card"><h2>Ask about this position</h2><div class="answers" aria-live="polite"></div><form><label for="q">Question</label><input id="q" type="text" maxlength="500" placeholder="Why not Nf5?" required><div class="row"><button class="btn">Ask</button></div></form></section>`;
+    <section class="card"><h2>Ask about the starting position</h2><p class="soft small">For a follow-up move, tap it in Moves and choose Why.</p><div class="answers" aria-live="polite"></div><form><label for="q">Question</label><input id="q" type="text" maxlength="500" placeholder="Why not Nf5?" required><div class="row"><button class="btn">Ask</button></div></form></section>`;
 
   const board = new Board($('.b', el), { orientation: f.you[0] });
   // Open on your pick after training, or on the game move when looking back at a game.
   let cur = Math.max(0, lines.findIndex((l) => (pick ? l.move === pick : l.of === 'game')));
-  let ply = 0;
+  const showLine = explore(el, board, getEngine, f.you[0]);
   const paint = () => {
-    const l = lines[cur];
-    const c = new Chess(l.fen);
-    let mv = null;
-    for (const s of l.san.slice(0, ply)) mv = c.move(s);
-    const first = ply === 0 && l.san[0] ? new Chess(l.fen).move(l.san[0]) : null;
-    board.show(c.fen(), { marks: mv ? { [mv.from]: 'last', [mv.to]: 'last' } : {}, arrows: first ? [{ uci: first.from + first.to, tone: l.tone }] : [] });
-    $('.lineplay p', el).innerHTML = l.san.map((s, i) => (i === ply - 1 ? `<b>${esc(s)}</b>` : esc(s))).join(' ');
-    $('[data-step="-1"]', el).disabled = ply === 0;
-    $('[data-step="1"]', el).disabled = ply >= l.san.length;
+    showLine(lines[cur]);
     el.querySelectorAll('[data-line]').forEach((b, i) => b.setAttribute('aria-selected', i === cur));
   };
   paint();
@@ -616,8 +609,8 @@ function momentDetail(el, m, { asked = [], pick = null, plan = '' } = {}) {
 
   el.onclick = async (e) => {
     const t = e.target.closest('button')?.dataset || {};
-    if (t.line) { cur = Number(t.line); ply = 0; paint(); renderCoach(); }
-    if (t.step) { ply += Number(t.step); paint(); }
+    if (t.line) { cur = Number(t.line); paint(); renderCoach(); }
+
     if ('explain' in t) explainMove(lines[cur]);
     if ('again' in t) loadCoach(true);
     if (t.rate) {
