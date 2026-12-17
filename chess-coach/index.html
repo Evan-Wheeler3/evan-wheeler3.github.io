@@ -12,7 +12,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Chess Coach">
 <meta name="referrer" content="no-referrer">
-<link rel="stylesheet" href="style.css?v=4">
+<link rel="stylesheet" href="style.css?v=6">
 </head>
 <body>
 <!--
@@ -207,16 +207,19 @@ https://github.com/shaack/cm-chessboard
               id="Shape"/>
     </g>
 </svg>
+<header class="mast"><a href="#home">♞ Chess Coach</a><a href="#setup">Settings</a></header>
 <main id="view" tabindex="-1"><p class="soft">Opening your games…</p></main>
 <nav id="tabs" aria-label="Main" hidden>
+  <a href="#home">Home</a>
   <a href="#train">Train</a>
+  <a href="#games">Review</a>
   <a href="#insights">Insights</a>
-  <a href="#games">Games</a>
-  <a href="#setup">Setup</a>
+  <a href="#coach">Coach</a>
 </nav>
 <div id="toast" role="status"></div>
 <!-- Raise every v= number when any script changes, so phones never mix old and new files. -->
-<script type="importmap">{ "imports": { "./analyze.js": "./analyze.js?v=4", "./backend.js": "./backend.js?v=4", "./board.js": "./board.js?v=4", "./engine.js": "./engine.js?v=4", "./importer.js": "./importer.js?v=4", "./insights.js": "./insights.js?v=4", "./verify.js": "./verify.js?v=4" } }</script>
-<script type="module" src="app.js?v=4"></script>
+<script type="importmap">{ "imports": { "./analyze.js": "./analyze.js?v=6", "./backend.js": "./backend.js?v=6", "./board.js": "./board.js?v=6", "./engine.js": "./engine.js?v=6", "./importer.js": "./importer.js?v=6", "./insights.js": "./insights.js?v=6", "./verify.js": "./verify.js?v=6" } }</script>
+<script type="module" src="app.js?v=6"></script>
 </body>
 </html>
+

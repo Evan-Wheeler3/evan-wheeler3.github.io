@@ -112,8 +112,8 @@ export async function studyPosition(engine, fen, played, nodes = 500000) {
     // A threat is real if letting it happen costs you clearly more than having the move is worth.
     const gain = t ? top[0].win - (100 - t.win) : 0;
     const wins = t ? -swing(passed, t.pv, me) : 0;
-    if (t && gain >= 12 && (wins >= 1 || t.mate > 0)) {
-      threat = { move: toSan(passed, t.pv, 1).san[0], uci: t.pv[0], line: toSan(passed, t.pv, 5).san, winsMaterial: wins, mate: t.mate > 0 };
+    if (t?.pv.length && gain >= 12) {
+      threat = { move: toSan(passed, t.pv, 1).san[0], uci: t.pv[0], line: toSan(passed, t.pv, 5).san, positional: wins < 1 && !(t.mate > 0), winsMaterial: Math.max(0, wins), mate: t.mate > 0 };
     }
   }
 
@@ -145,7 +145,7 @@ function themeOf(facts, phase) {
   if (played.materialChange <= -2 && played.materialChange < best.materialChange) {
     const reply = played.replyUci[0];
     if (reply && reply.slice(2, 4) === played.uci.slice(2, 4) && !new Chess(fen).get(played.uci.slice(2, 4))) return 'hung_moved';
-    if (threat && reply && threat.uci.slice(2, 4) === reply.slice(2, 4)) return 'ignored_threat';
+    if (threat && reply && threat.uci === reply) return 'ignored_threat';
     return 'allowed_tactic';
   }
   if (best.materialChange >= 2 && best.materialChange > played.materialChange) return 'missed_tactic';
@@ -186,6 +186,10 @@ export async function analyzeGame(engine, game, onProgress = () => {}) {
   const control = goodOnes[Math.floor(goodOnes.length / 2)];
 
   const base = Number(game.pgn.match(/\[TimeControl "(\d+)/)?.[1]) || null;
+  const pressure = mine.some(({m}) => {
+    const time = clocks.get(m.after);
+    return time != null && time < Math.max(20, base * 0.1);
+  });
   const moments = [];
   const jobs = [...suspects.map((s) => [s, 'mistake']), ...(control ? [[control, 'control']] : [])];
   for (const [n, [{ m, i }, kind]] of jobs.entries()) {
@@ -224,5 +228,6 @@ export async function analyzeGame(engine, game, onProgress = () => {}) {
     if (sig && !run) run = { sig, from: i };
   }
 
-  return { summary: { moves: Math.ceil(moves.length / 2), graph: win.map(round), endgames }, moments };
+  return { summary: { pressure, moves: Math.ceil(moves.length / 2), graph: win.map(round), endgames }, moments };
 }
+

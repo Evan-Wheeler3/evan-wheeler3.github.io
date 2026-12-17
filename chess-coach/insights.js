@@ -46,7 +46,7 @@ export function openingTable(games) {
   const by = {};
   for (const g of games) {
     if (!g.opening) continue;
-    const name = g.opening.split(' ').slice(0, 3).join(' ');
+    const name = g.opening.trim();
     const r = (by[g.color + name] ||= { name, color: g.color, win: 0, draw: 0, loss: 0, total: 0 });
     r[g.result]++; r.total++;
   }
@@ -70,3 +70,4 @@ export function session(moments, focus, size = 6) {
   for (const pool of [focused, rest, controls]) while (pick.length < size && pool.length) pick.push(pool.shift());
   return shuffle(pick.slice(0, size)).map((m) => m.id);
 }
+

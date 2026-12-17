@@ -17,19 +17,39 @@ export class Board {
 
   // marks: { e4: 'last' | 'good' | 'bad' }; arrows: [{ uci, tone }]
   show(fen, { marks = {}, arrows = [] } = {}) {
+    const old = this.chess;
     this.chess = new Chess(fen);
     Object.assign(this, { marks, arrows, picked: null });
     this.draw();
+    if (!old || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const changed = Array.from(this.el.querySelectorAll('[data-square]')).filter(el=>{
+      const s = el.dataset.square;
+      return old.get(s)?.color !== this.chess.get(s)?.color || old.get(s)?.type !== this.chess.get(s)?.type;
+    });
+    if (changed.length !== 2) return;
+    const from = changed.find(el=>!this.chess.get(el.dataset.square));
+    const to = changed.find(el=>this.chess.get(el.dataset.square));
+    const piece = to?.querySelector('svg');
+    if (!from || !piece?.animate) return;
+    to.style.zIndex = 2;
+    piece.animate([{transform:'translate('+(from.offsetLeft-to.offsetLeft)+'px,'+(from.offsetTop-to.offsetTop)+'px)'},{transform:'none'}],
+      {duration:200,easing:'ease-out'}).onfinish=()=>{to.style.zIndex='';};
   }
 
   tap(sq) {
     const piece = this.chess.get(sq);
     if (piece?.color === this.chess.turn()) this.picked = this.picked === sq ? null : sq;
     else if (this.picked) {
-      const move = this.chess.moves({ square: this.picked, verbose: true }).find((m) => m.to === sq && (!m.promotion || m.promotion === 'q'));
+      const options = this.chess.moves({ square: this.picked, verbose: true }).filter(m => m.to === sq);
+      let move = options[0];
+      if (options.length > 1) {
+        const choice = prompt('Promote to Q (queen), R (rook), B (bishop) or N (knight)', 'Q');
+        move = options.find(m => m.promotion === choice?.trim().toLowerCase());
+        if (!move) return;
+      }
       this.picked = null;
       this.draw();
-      if (move) this.onMove({ from: move.from, to: move.to, san: move.san });
+      if (move) this.onMove({ from: move.from, to: move.to, promotion: move.promotion, san: move.san });
       return;
     }
     this.draw();
@@ -56,6 +76,8 @@ export class Board {
     }).join('');
     const focused = this.el.contains(document.activeElement) ? document.activeElement.dataset.square : null;
     this.el.innerHTML = `<div class="squares">${html}</div><svg class="arrows" viewBox="0 0 8 8" aria-hidden="true">${arrows}</svg>`;
+    this.onDraw?.();
     if (focused) this.el.querySelector(`[data-square="${focused}"]`)?.focus({ preventScroll: true });
   }
 }
+
