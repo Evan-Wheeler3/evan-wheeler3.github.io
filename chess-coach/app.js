@@ -1,7 +1,7 @@
 import { Chess } from './lib/chess.js';
 import { Engine } from './engine.js';
 import { Board } from './board.js';
-import { analyzeGame, passTurn, toSan, THEMES } from './analyze.js';
+import { analyzeGame, passTurn, swing, toSan, THEMES } from './analyze.js';
 import { fromChessCom, fromPgn } from './importer.js';
 import { open, api, backup, restore, aiKey, AI_MODEL } from './backend.js';
 import { habits, endgameTable, openingTable, session } from './insights.js';
@@ -306,14 +306,19 @@ function exercise(m, n, total) {
 
 // Stockfish's verdict on any legal move, as a line the coach can talk about.
 async function testMove(f, san) {
-  if (san === f.best.move) return { move: san, line: f.best.line, winChance: f.winChanceBefore };
-  if (san === f.played.move) return { move: san, line: [san, ...f.played.replyLine], winChance: f.played.winChanceAfter };
+  const b = f.best, p = f.played;
+  if (san === b.move) return { move: san, line: b.line, winChance: f.winChanceBefore, materialChange: b.materialChange, matesIn: b.mateIn };
+  if (san === p.move) return { move: san, line: [san, ...p.replyLine], winChance: p.winChanceAfter, materialChange: p.materialChange, allowsMateIn: p.allowsMateIn };
   const c = new Chess(f.fen);
   const move = c.move(san);
-  if (c.isCheckmate()) return { move: move.san, line: [move.san], winChance: 100 };
-  if (c.isDraw()) return { move: move.san, line: [move.san], winChance: 50 };
+  if (c.isCheckmate()) return { move: move.san, line: [move.san], winChance: 100, materialChange: 0, matesIn: 1 };
+  if (c.isDraw()) return { move: move.san, line: [move.san], winChance: 50, materialChange: 0, draw: true };
   const [r] = await getEngine().search(c.fen(), { nodes: 300000 });
-  return { move: move.san, line: [move.san, ...toSan(c.fen(), r.pv, 6).san], winChance: Math.round(100 - r.win) };
+  return {
+    move: move.san, line: [move.san, ...toSan(c.fen(), r.pv, 6).san], winChance: Math.round(100 - r.win),
+    materialChange: swing(f.fen, [move.from + move.to + (move.promotion || ''), ...r.pv], f.you[0]),
+    allowsMateIn: r.mate > 0 ? r.mate : null, matesIn: r.mate < 0 ? 1 - r.mate : null,
+  };
 }
 
 // ---------- Explaining one position ----------
@@ -328,15 +333,29 @@ async function askCoach(kind, facts, question) {
   throw Object.assign(new Error('The AI kept mentioning moves Stockfish never gave, so its answer was thrown out.'), { rejected: true });
 }
 
-// What we can say with certainty and no AI.
-function engineOnly(f, kind) {
-  const p = f.played, b = f.best;
-  if (kind === 'control') return { what: `In your game, ${p.move} kept your position healthy.`, why: `Stockfish's main line is ${b.line.join(' ')}.`, steps: [], rule: '' };
-  return {
-    what: `In your game you played ${p.move}. Your win chance went from ${f.winChanceBefore} to ${p.winChanceAfter} out of 100.`,
-    why: `${p.allowsMateIn ? `It allows mate in ${p.allowsMateIn}` : p.materialChange < 0 ? `It loses about ${-p.materialChange} points of material` : 'It gives up ground without losing material at once'}${p.replyLine.length ? `: ${p.replyLine.join(' ')}` : ''}. Better was ${b.move}${b.mateIn ? `, with mate in ${b.mateIn}` : b.materialChange > 0 ? `, winning about ${b.materialChange} points of material` : ''}.`,
-    steps: f.threat ? [`Their threat was ${f.threat.move}.`] : [], rule: THEMES[f.theme].habit,
-  };
+// What happens after one particular move, from Stockfish's numbers alone.
+function moveStory(f, t, intro) {
+  const loss = f.winChanceBefore - t.winChance;
+  const fine = loss <= 5;
+  const reply = t.line[1];
+  const pts = (n) => `${plural(Math.abs(n), 'point')} of material`;
+  const isBest = t.move === f.best.move;
+  const what = `${intro} ${isBest ? `It's the best move here, and your win chance is ${t.winChance} out of 100.`
+    : fine ? `It holds up: your win chance stays at about ${t.winChance} out of 100.`
+      : `Your win chance drops from ${f.winChanceBefore} to ${t.winChance} out of 100.`}`;
+  const why = [];
+  if (t.matesIn) why.push(t.matesIn === 1 ? 'It\'s checkmate.' : `It forces checkmate in ${t.matesIn}.`);
+  else if (t.draw) why.push('It ends the game in a draw.');
+  else if (t.allowsMateIn) why.push(`It allows checkmate in ${t.allowsMateIn}, starting with ${reply}.`);
+  else if (t.materialChange > 0) why.push(`It comes out about ${pts(t.materialChange)} ahead${reply ? `, even after their best reply, ${reply}` : ''}.`);
+  else if (t.materialChange < 0) why.push(`Their best reply is ${reply}, and you come out about ${pts(t.materialChange)} down.${fine ? ' That\'s about as good as it gets here.' : ''}`);
+  else if (reply) why.push(fine ? `Their best reply is ${reply}, and no material is lost.` : `No material is lost right away, but their best reply, ${reply}, ${t.winChance < 45 ? 'leaves them with the better position' : t.winChance <= 55 ? 'evens things up' : 'gives back part of your advantage'}.`);
+  if (f.threat && reply === f.threat.move && !fine) why.push('That\'s the threat you needed to deal with first.');
+  if (!isBest && !fine) {
+    const b = f.best;
+    why.push(`${b.move} was better${b.mateIn ? `, with checkmate in ${b.mateIn}` : b.materialChange > 0 && b.materialChange > t.materialChange ? `, coming out about ${pts(b.materialChange)} ahead` : b.materialChange === 0 && t.materialChange < 0 ? ', because it keeps the material level' : `, keeping you at ${f.winChanceBefore}`}.`);
+  }
+  return { what, why: why.join(' ') };
 }
 
 const coachHtml = (x) => `<h2>What happened</h2><p>${esc(x.what)}</p><h2>Why</h2><p>${esc(x.why)}</p>
@@ -347,10 +366,10 @@ const coachHtml = (x) => `<h2>What happened</h2><p>${esc(x.what)}</p><h2>Why</h2
 function momentDetail(el, m, { asked = [], pick = null, plan = '' } = {}) {
   const f = m.facts;
   const lines = [
-    { name: pick === f.best.move ? `Your pick: ${pick} (best)` : `Best: ${f.best.move}`, fen: f.fen, san: f.best.line, tone: 'good' },
-    ...(f.played.move === f.best.move || (m.kind === 'control' && pick !== f.played.move) ? [] : [{ name: pick === f.played.move ? `Your pick: ${pick} (same as your game)` : `In your game: ${f.played.move}`, fen: f.fen, san: [f.played.move, ...f.played.replyLine], tone: m.kind === 'control' ? 'good' : 'bad' }]),
-    ...(f.threat ? [{ name: 'Their threat', fen: passTurn(f.fen), san: f.threat.line, tone: 'bad' }] : []),
-    ...asked.map((a) => ({ name: a.move === pick ? `Your pick: ${a.move}` : `Also considered: ${a.move}`, fen: f.fen, san: a.line, tone: f.winChanceBefore - a.winChance <= 5 ? 'good' : 'bad' }))
+    { name: pick === f.best.move ? `Your pick: ${pick} (best)` : `Best: ${f.best.move}`, fen: f.fen, san: f.best.line, tone: 'good', of: 'best', move: f.best.move },
+    ...(f.played.move === f.best.move || (m.kind === 'control' && pick !== f.played.move) ? [] : [{ name: pick === f.played.move ? `Your pick: ${pick} (same as your game)` : `In your game: ${f.played.move}`, fen: f.fen, san: [f.played.move, ...f.played.replyLine], tone: m.kind === 'control' ? 'good' : 'bad', of: 'game', move: f.played.move }]),
+    ...(f.threat ? [{ name: 'Their threat', fen: passTurn(f.fen), san: f.threat.line, tone: 'bad', of: 'threat' }] : []),
+    ...asked.map((a) => ({ name: a.move === pick ? `Your pick: ${a.move}` : `Also considered: ${a.move}`, fen: f.fen, san: a.line, tone: f.winChanceBefore - a.winChance <= 5 ? 'good' : 'bad', of: 'tried', move: a.move, test: a }))
       .sort((a, b) => b.name.startsWith('Your pick') - a.name.startsWith('Your pick')),
   ];
   el.innerHTML = `<div class="chips" role="tablist" aria-label="Lines">${lines.map((l, i) => `<button class="chip" role="tab" data-line="${i}" aria-selected="${!i}">${esc(l.name)}</button>`).join('')}</div>
@@ -359,7 +378,9 @@ function momentDetail(el, m, { asked = [], pick = null, plan = '' } = {}) {
     <section class="card"><h2>Ask about this position</h2><div class="answers" aria-live="polite"></div><form><label for="q">Question</label><input id="q" type="text" maxlength="500" placeholder="Why not Nf5?" required><div class="row"><button class="btn">Ask</button></div></form></section>`;
 
   const board = new Board($('.b', el), { orientation: f.you[0] });
-  let cur = 0, ply = 0;
+  // Open on your pick after training, or on the game move when looking back at a game.
+  let cur = Math.max(0, lines.findIndex((l) => (pick ? l.move === pick : l.of === 'game')));
+  let ply = 0;
   const paint = () => {
     const l = lines[cur];
     const c = new Chess(l.fen);
@@ -375,21 +396,59 @@ function momentDetail(el, m, { asked = [], pick = null, plan = '' } = {}) {
   paint();
 
   const coachEl = $('.coach', el);
-  const showCoach = (x) => {
-    coachEl.innerHTML = `${coachHtml(x)}<div class="row"><button class="btn" data-rate="1">Helpful</button><button class="btn" data-rate="-1">Not helpful</button></div><button class="link small" data-again>Explain it again</button>`;
-    if (m.rating) $(`[data-rate="${m.rating}"]`, coachEl)?.classList.add('main');
+  const full = { state: 'loading', error: '' };  // the explanation of the position as a whole
+  const perMove = new Map();                     // the coach's words on single moves you tried
+  const story = async (l) => moveStory(f, l.test || await testMove(f, l.move), {
+    best: pick === l.move ? `You picked ${l.move}.` : `${l.move} was the move to find.`,
+    game: pick === l.move ? `You picked ${l.move}, the same as in your game.` : `In your game you played ${l.move}.`,
+    tried: pick === l.move ? `You picked ${l.move}.` : `You considered ${l.move}.`,
+  }[l.of]);
+
+  const renderCoach = async () => {
+    const l = lines[cur];
+    if (l.of === 'threat') {
+      const t = f.threat;
+      coachEl.innerHTML = `<h2>What they want</h2><p>If you ignore it, they play ${esc(t.move)}${t.mate ? ', leading to checkmate' : t.winsMaterial > 0 ? ` and win about ${plural(t.winsMaterial, 'point')} of material` : ' and improve their position'}.</p><p class="rule">${esc(THEMES.ignored_threat.habit)}</p>`;
+      return;
+    }
+    const facts = await story(l);
+    if (lines[cur] !== l) return;
+    let html = `<h2>What happened</h2><p>${esc(facts.what)}</p><h2>Why</h2><p>${esc(facts.why)}</p>`;
+    if (l.of === 'tried') {
+      const said = perMove.get(l.move);
+      if (said) html += `<h2>The coach on ${esc(l.move)}</h2><p>${esc(said.text)}</p>`;
+      if (state.ai.ready && (!said || said.failed)) html += `<button class="btn" data-explain>Ask the coach about ${esc(l.move)}</button>`;
+    } else if (full.state === 'ready') {
+      html = `${l.of === 'game' ? '' : html}${coachHtml(m.explanation).replace('<h2>What happened</h2>', l.of === 'game' ? '<h2>What happened</h2>' : '<h2>The coach on this position</h2>')}
+        <div class="row"><button class="btn${m.rating === 1 ? ' main' : ''}" data-rate="1">Helpful</button><button class="btn${m.rating === -1 ? ' main' : ''}" data-rate="-1">Not helpful</button></div><button class="link small" data-again>Explain it again</button>`;
+    } else {
+      const habit = m.kind === 'control' ? '' : THEMES[f.theme].habit;
+      if (habit) html += `<p class="rule">${esc(habit)}</p>`;
+      html += full.state === 'loading' ? '<p class="small soft">The coach is looking at this…</p>'
+        : `<p class="small soft">Engine facts only. ${esc(full.error)}</p>${state.ai.ready ? '<button class="btn" data-again>Try the coach again</button>' : ''}`;
+    }
+    coachEl.innerHTML = html;
   };
+
   const loadCoach = async (again = false) => {
-    if (m.explanation && !again) return showCoach(m.explanation);
-    coachEl.innerHTML = '<p class="soft">The coach is looking at this…</p>';
+    if (m.explanation && !again) { full.state = 'ready'; return renderCoach(); }
+    full.state = 'loading'; renderCoach();
     try {
       m.explanation = await askCoach('explain', f);
       m.rating = null;
       await api('PUT', `moments/${enc(m.id)}/explanation`, { explanation: m.explanation });
-      showCoach(m.explanation);
-    } catch (err) {
-      coachEl.innerHTML = `${coachHtml(engineOnly(f, m.kind))}<p class="small soft">Engine facts only. ${esc(err.message)}</p>${state.ai.ready ? '<button class="btn" data-again>Try the coach again</button>' : ''}`;
-    }
+      full.state = 'ready';
+    } catch (err) { full.state = 'failed'; full.error = err.message; }
+    renderCoach();
+  };
+
+  const explainMove = async (l) => {
+    perMove.set(l.move, { text: 'Thinking…' }); renderCoach();
+    try {
+      const { answer } = await askCoach('ask', { ...f, asked }, `In training I looked at ${l.move}. What happens after it, why does it work or fail, and how could I have judged it at the board?`);
+      perMove.set(l.move, { text: answer });
+    } catch (err) { perMove.set(l.move, { text: err.message, failed: true }); }
+    renderCoach();
   };
 
   const ask = async (question, label = question) => {
@@ -413,8 +472,9 @@ function momentDetail(el, m, { asked = [], pick = null, plan = '' } = {}) {
 
   el.onclick = async (e) => {
     const t = e.target.closest('button')?.dataset || {};
-    if (t.line) { cur = Number(t.line); ply = 0; paint(); }
+    if (t.line) { cur = Number(t.line); ply = 0; paint(); renderCoach(); }
     if (t.step) { ply += Number(t.step); paint(); }
+    if ('explain' in t) explainMove(lines[cur]);
     if ('again' in t) loadCoach(true);
     if (t.rate) {
       m.rating = Number(t.rate);

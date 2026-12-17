@@ -49,7 +49,7 @@ export function toSan(fen, uci, max = 8) {
 }
 
 // Material change for `me` once the captures in a line have settled.
-function swing(fen, uci, me) {
+export function swing(fen, uci, me) {
   const chess = new Chess(fen);
   const start = balance(chess, me);
   let settled = 0;

@@ -12,7 +12,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Chess Coach">
 <meta name="referrer" content="no-referrer">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=3">
 </head>
 <body>
 <!--
@@ -215,6 +215,8 @@ https://github.com/shaack/cm-chessboard
   <a href="#setup">Setup</a>
 </nav>
 <div id="toast" role="status"></div>
-<script type="module" src="app.js"></script>
+<!-- Raise every v= number when any script changes, so phones never mix old and new files. -->
+<script type="importmap">{ "imports": { "./analyze.js": "./analyze.js?v=3", "./backend.js": "./backend.js?v=3", "./board.js": "./board.js?v=3", "./engine.js": "./engine.js?v=3", "./importer.js": "./importer.js?v=3", "./insights.js": "./insights.js?v=3", "./verify.js": "./verify.js?v=3" } }</script>
+<script type="module" src="app.js?v=3"></script>
 </body>
 </html>
