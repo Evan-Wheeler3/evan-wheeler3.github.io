@@ -105,3 +105,4 @@ fieldset { border: 0; padding: 0; margin: 0 0 12px; } legend { font-weight: 600;
 .file { margin: 0; } label.btn.main { color: var(--on-navy); }
 .sr { position: absolute; width: 1px; height: 1px; opacity: 0; } .sr:focus-visible { outline: none; } label:has(+ .sr:focus-visible) { outline: 3px solid var(--flag); outline-offset: 2px; }
 details { margin-top: 14px; } summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; color: var(--navy); font-weight: 600; }
+.version { position: fixed; left: 10px; bottom: calc(60px + env(safe-area-inset-bottom)); margin: 0; padding: 1px 6px; border-radius: 6px; background: var(--bg); color: var(--soft); font-size: .75rem; pointer-events: none; }

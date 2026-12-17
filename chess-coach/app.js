@@ -11,6 +11,8 @@ const $ = (sel, root = document) => root.querySelector(sel);
 const view = $('#view');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+// The version comes from the ?v= number in index.html, so there's only one place to change it.
+const VERSION = new URL(import.meta.url).searchParams.get('v') || 'dev';
 let state = null;
 let engine = null;
 let focus = null;
@@ -165,6 +167,7 @@ function trainHome() {
       ${focus ? '<button class="link" data-act="unfocus">Back to the coach\'s pick</button>' : ''}</section>` : ''}
     ${jobCard()}
     ${state.attempts.length >= 6 ? `<section class="card"><h2>Where your thinking slips</h2><p>${worst ? `Most often at <b>${STEP[worst[0]].toLowerCase()}</b>: ${worst[1]} of your last ${Math.min(60, state.attempts.length)} positions.` : 'No misses lately.'} You solved ${solved}.</p></section>` : ''}`;
+  view.insertAdjacentHTML('beforeend', `<p class="version">v${esc(VERSION)}</p>`);
   view.onclick = (e) => {
     wireJob(e);
     const act = e.target.closest('[data-act]')?.dataset.act;
