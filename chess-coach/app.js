@@ -1,11 +1,11 @@
-import { explore } from './explore.js?v=13';
-import { report, transfer, breakdown } from './journey.js?v=13';
-import { compare, lenses, profile, week, memory } from './studio.js?v=13';
+import { explore } from './explore.js?v=14';
+import { activity, report, transfer, breakdown } from './journey.js?v=14';
+import { compare, lenses, profile, week, memory } from './studio.js?v=14';
 import { Chess } from './lib/chess.js';
 import { getEngine } from './engine.js';
 import { Board } from './board.js';
 import { analyzeGame, passTurn, swing, toSan, THEMES } from './analyze.js';
-import { fromChessCom, fromPgn } from './importer.js';
+import { formats, weeklyDelta, fromChessCom, fromPgn } from './importer.js';
 import { open, api, backup, restore, aiKey, AI_MODEL } from './backend.js';
 import { habits, endgameTable, openingTable, session, library } from './insights.js';
 import { findProblems } from './verify.js';
@@ -21,8 +21,55 @@ let focus = null;
 const toast = (msg) => { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on'), 4500); };
 
 const enc = encodeURIComponent;
-const config = () => ({ username: '', aliases: [], timeClasses: ['blitz', 'rapid', 'classical', 'daily'], gameLimit: 200, ...state.settings });
-async function refresh() { state = await api('GET', 'state'); }
+const config = () => ({username:'',aliases:[],...state.settings});
+let all, filter='all', syncError='', lastSync=0;
+const formatName=t=>({all:'All',rapid:'Rapid',blitz:'Blitz',bullet:'Bullet',daily:'Daily',classical:'Classical',unknown:'Other'})[t] || 'Other';
+function applyFilter() {
+  if(filter==='all') {state=all; return;}
+  const games=all.games.filter(g=>(g.time_class||'unknown')===filter);
+  const moments=games.flatMap(g=>g.moments||[]);
+  const ids=new Set(moments.map(m=>m.id));
+  state={...all,games,moments,attempts:all.attempts.filter(a=>ids.has(a.moment_id))};
+}
+async function refresh() { all=await api('GET','state'); applyFilter(); }
+function filters() {
+  const types=new Set(['all',...formats,...all.games.map(g=>g.time_class||'unknown')]);
+  return `<div class="filters" role="group" aria-label="Game format">${[...types].map(t=>`<button data-format="${esc(t)}" aria-pressed="${t===filter}">${esc(formatName(t))}</button>`).join('')}</div>`;
+}
+function switchFormat(type) {
+  filter=type;
+  focus=null;
+  page=0;
+  applyFilter();
+  render();
+}
+const drawer=$('#drawer');
+$('#menu').onclick=()=>drawer.showModal();
+$('#closeMenu').onclick=()=>drawer.close();
+drawer.onclick=e=>{
+  const link=e.target.closest('a');
+  if(link || e.target===drawer) drawer.close();
+  if(link && link.hash===location.hash && !view.querySelector('.busy')) render();
+};
+view.addEventListener('click',e=>{
+  const control=e.target.closest('[data-format]');
+  if (control) {e.stopImmediatePropagation();switchFormat(control.dataset.format);}
+});
+view.addEventListener('toggle',e=>{
+  if(e.target.matches('details.fold[open]')) {
+    for(const d of view.querySelectorAll('details.fold[open]')) if(d!==e.target && !d.contains(e.target)) d.open=false;
+  }
+},true);
+function fold(node,title,open=false) {
+  if (!node) return;
+  const d=document.createElement('details');
+  d.className='fold';
+  const summary=document.createElement('summary');
+  summary.textContent=title;
+  node.before(d);
+  d.append(summary,node);
+  d.open=open;
+}
 
 // ---------- Start-up and navigation ----------
 
@@ -37,7 +84,7 @@ async function start() {
     return;
   }
   $('#tabs').hidden = false;
-  if (!screens[location.hash.slice(1)]) history.replaceState(null, '', state.games.length ? '#home' : '#setup');
+  if (!screens[location.hash.slice(1)]) history.replaceState(null, '', '#home');
   render();
   checkRelease();
   if (config().username) sync({ quiet: true });
@@ -48,7 +95,7 @@ const screens = { home, coach, train: trainHome, insights, games: gameList, game
 function render() {
   if (!state) return;
   const name = location.hash.slice(1);
-  document.documentElement.dataset.theme = state.settings.theme || 'auto';
+  document.documentElement.dataset.theme = state.settings.theme || 'dark';
   const screen = screens[name] || home;
   for (const a of document.querySelectorAll('#tabs a, .mast a')) {
     const on = a.hash === `#${name === 'game' ? 'games' : name}`;
@@ -65,18 +112,36 @@ let syncing = false;
 async function sync({ quiet = false } = {}) {
   if (syncing) return;
   syncing = true;
-  const c = config();
+  const c=config();
+  lastSync=Date.now();
+  const control=$('#syncNow');
+  if(control) {control.disabled=true;control.textContent='Syncing…';}
   try {
-    const { found, missed } = await fromChessCom(c.username, { limit: c.gameLimit, timeClasses: c.timeClasses, known: new Set(state.games.map((g) => g.id)), full: !quiet || !!c.syncGap }, (n) => { if (!quiet) toast(`Found ${plural(n, 'new game')} so far`); });
-    const added = await save(found);
-    // Look again at every month next time if one didn't load.
-    if (!!c.syncGap !== !!missed) { await api('PUT', 'settings', { syncGap: !!missed }); await refresh(); }
-    if (missed && !quiet) toast(`Added ${plural(added, 'game')}. ${plural(missed, 'month')} didn't load, and the app will try again next time.`);
-    else if (added || !quiet) toast(added ? `Added ${plural(added, 'game')} from Chess.com` : 'You\'re up to date');
-    if (added) rerenderIfIdle();
-  } catch (err) { if (!quiet) toast(err instanceof TypeError ? 'Couldn\'t reach Chess.com. Check your connection.' : err.message); }
-  finally { syncing = false; }
+    const user=c.username.trim().toLowerCase();
+    const full=c.profile?.user!==user || !!c.syncGap || !quiet;
+    const {found,missed,profile}=await fromChessCom(user,{known:new Set(all.games.map(g=>g.id)),full,previous:c.profile});
+    if(config().username.trim().toLowerCase()!==user) return;
+    const added=await save(found);
+    await api('PUT','settings',{profile,syncGap:!!missed});
+    await refresh();
+    syncError=missed?'Some months could not load. Retry sync.':'';
+    if(!quiet || added) toast(syncError || (added ? 'Added '+plural(added,'game') : 'Games up to date'));
+    if (location.hash==='#home' || (added && location.hash!=='#setup')) rerenderIfIdle();
+  } catch(err) {
+    syncError=err instanceof TypeError?'Could not reach Chess.com.':err.message;
+    if(!quiet) toast(syncError);
+    if(location.hash==='#home') rerenderIfIdle();
+  } finally {
+    syncing=false;
+    if(control?.isConnected) {control.disabled=false;control.textContent='Sync ↻';}
+  }
 }
+function resumeSync() {
+  if (!document.hidden && state && config().username && Date.now()-lastSync>60000) sync({quiet:true});
+}
+document.addEventListener('visibilitychange',resumeSync);
+window.addEventListener('pageshow',resumeSync);
+window.addEventListener('online',resumeSync);
 
 async function save(games) {
   let added = 0;
@@ -86,14 +151,14 @@ async function save(games) {
 }
 
 // Don't redraw under someone who is mid-exercise or typing.
-const rerenderIfIdle = () => { if (!view.querySelector('.busy') && !/^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName)) render(); };
+const rerenderIfIdle = () => { if (!view.querySelector('.busy,details[open]') && !/^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName)) render(); };
 
 // ---------- Analysis queue ----------
 
 const job = { running: false, stop: false, done: 0, total: 0, part: 0 };
-async function analyzeAll(count) {
+async function analyzeAll(count,onlyId=null) {
   if (job.running) return;
-  const queue = state.games.filter((g) => !g.analyzed_at).slice(0, count);
+  const queue = state.games.filter((g) => !g.analyzed_at && (!onlyId || g.id===onlyId)).slice(0, count);
   Object.assign(job, { running: true, stop: false, done: 0, total: queue.length, part: 0 });
   let lock = null;
   try { lock = await navigator.wakeLock?.request('screen'); } catch { /* not supported */ }
@@ -135,7 +200,7 @@ function jobCard() {
 }
 function wireJob(e) {
   const act = e.target.closest('[data-act]')?.dataset;
-  if (act?.act === 'analyze') analyzeAll(Number(act.n));
+  if (act?.act === 'analyze') { const d=e.target.closest('details'); if(d) d.open=false; analyzeAll(Number(act.n)); }
   if (act?.act === 'stop') { job.stop = true; e.target.disabled = true; toast('Stopping after this game'); }
 }
 
@@ -168,9 +233,9 @@ function trainHome() {
   const worst = Object.entries(fails).sort((a, b) => b[1] - a[1])[0];
   const solved = state.attempts.slice(0, 60).filter((a) => a.failed_step === 'none').length;
 
-  view.innerHTML = !state.games.length
+  view.innerHTML = !all.games.length
     ? `<h1>Bring in your games</h1><p class="soft">Enter your Chess.com username and the coach takes it from there.</p><a class="btn main" href="#setup">Add games</a>`
-    : `<h1>Training library</h1>
+    : `<h1>Practice puzzles</h1>${filters()}
     <p class="soft">${analyzed} of ${state.games.length} games analyzed · ${plural(state.moments.length,'position')}</p>
     <section class="card library">
       <div class="scores"><div><b>${fresh}</b>New</div><div><b>${review}</b>Due again</div><div><b>${mastered}</b>Mastered</div></div>
@@ -192,6 +257,16 @@ function trainHome() {
     <div id="weekly"></div>
     ${state.attempts.length >= 6 ? `<section class="card"><h2>Where your thinking slips</h2><p>${worst ? `Most often at <b>${STEP[worst[0]].toLowerCase()}</b> · ${worst[1]} of your last ${Math.min(60, state.attempts.length)} positions.` : 'No misses lately.'} You solved ${solved}.</p></section>` : ''}`;
   if ($('#length')) {
+    for (const card of view.querySelectorAll(':scope > section.card:not(.library)')) {
+      if(card.querySelector('[data-act]') && !card.querySelector('[data-act="unfocus"]')) continue;
+      const h=card.querySelector('h2');
+      if(h) {fold(card,h.textContent); h.remove();}
+    }
+    const pending=view.querySelector('[data-act="analyze"]')?.closest('section');
+    if(pending && state.moments.length) fold(pending,'Analyze more games');
+    if (!state.games.length) $('.library').hidden=true;
+    if (!state.games.length) $('.library').before('No games in this format yet.');
+    if (list.length) fold($('#weekly'),'Weekly plan');
     const length = $('#length'), custom = $('#custom'), start = $('[data-act=go]');
     length.value = state.settings.lengthMode || '6';
     custom.value = state.settings.customLength || 10;
@@ -353,12 +428,13 @@ function exercise(m, n, total) {
         choice: `You had a good move on your list (${esc(tested.filter(good).map((t) => t.move).join(', '))}) and passed it over for ${esc(pick.move)}.`,
         search: `${esc(f.best.move)} never made your list, so you couldn't have chosen it.`,
       }[failed];
-      view.innerHTML = `<div class="busy"><div id="summary"><div class="verdict ${ok ? 'ok' : ''}"><h2>${ok ? 'You found it' : `${{search:'Look for another candidate',threat:'Check their threat',choice:'Compare your candidates'}[failed]}`}</h2><p>${why}</p>${passed ? `<p class="small">${threatNote}</p>` : ''}</div>
-        ${m.kind === 'control' ? `<p class="small soft">There was no trick in this one. In your game you played ${esc(f.played.move)}, and it was fine.</p>` : `<p class="small soft">In your game you played ${esc(f.played.move)}.</p>`}
-        <section class="card recap"><h2>Your move · ${esc(pick.move)}</h2>
-        <details><summary>Why this move ${ok?'works':'falls short'}</summary><p>${esc(moveStory(f,pick,'').why || 'Your move holds the position.')}</p></details>
-        <p><strong>Best line</strong> ${esc(f.best.line.slice(0,4).join(' '))}</p>
-        <p class="rule">${esc(THEMES[m.theme].habit || 'Check their strongest reply before you commit.')}</p>
+      view.innerHTML = `<div class="busy"><div id="summary"><div class="verdict ${ok ? 'ok' : ''}"><h2>${ok?'Good choice · '+esc(pick.move):'Try '+esc(f.best.move)+' instead of '+esc(pick.move)}</h2>
+        <p>${ok?'Best line · '+esc(f.best.line.slice(0,4).join(' ')):esc(moveStory(f,pick,'').why || why)}</p></div>
+        <section class="card recap"><details><summary>How to spot it</summary>
+        <p>${why}</p>${passed ? `<p class="small">${threatNote}</p>` : ''}
+        <p>In your game you played ${esc(f.played.move)}. ${m.kind==='control'?'That move was fine.':''}</p>
+        ${ok?'':'<p>Best line · '+esc(f.best.line.slice(0,4).join(' '))+'</p>'}
+        <p class="rule">${esc(THEMES[m.theme].habit || 'Check their strongest reply before you commit.')}</p></details>
         <button class="btn" id="retry">Retry · score unchanged</button><div id="retryBoard"></div><p role="status" id="feedback"></p></section>
         </div><div id="detail"></div><button class="btn main" data-next>${n < total ? 'Next position' : 'Finish'}</button><p class="small soft" style="margin-top:10px">Back in ${plural(saved.days, 'day')}.</p></div>`;
       window.scrollTo(0, 0);
@@ -484,9 +560,9 @@ function momentDetail(el, m, { asked = [], pick = null, plan = '' } = {}) {
   const context = state.settings.useHistory ? { ...f, recentExamples: history } : f;
   const lines = [
     { name: pick === f.best.move ? `Your pick: ${pick} (best)` : `Best: ${f.best.move}`, fen: f.fen, san: f.best.line, tone: 'good', of: 'best', move: f.best.move },
-    ...(f.played.move === f.best.move || (m.kind === 'control' && pick !== f.played.move) ? [] : [{ name: pick === f.played.move ? `Your pick: ${pick} (same as your game)` : `In your game: ${f.played.move}`, fen: f.fen, san: [f.played.move, ...f.played.replyLine], tone: m.kind === 'control' ? 'good' : 'bad', of: 'game', move: f.played.move }]),
+    ...(f.played.move === f.best.move || (m.kind === 'control' && pick !== f.played.move) ? [] : [{ name: pick === f.played.move ? `Pick & game: ${pick}` : `In your game: ${f.played.move}`, fen: f.fen, san: [f.played.move, ...f.played.replyLine], tone: m.kind === 'control' ? 'good' : 'bad', of: 'game', move: f.played.move }]),
     ...(f.threat ? [{ name: 'Their threat', fen: passTurn(f.fen), san: f.threat.line, tone: 'bad', of: 'threat' }] : []),
-    ...asked.map((a) => ({ name: a.move === pick ? `Your pick: ${a.move}` : `Also considered: ${a.move}`, fen: f.fen, san: a.line, tone: f.winChanceBefore - a.winChance <= 5 ? 'good' : 'bad', of: 'tried', move: a.move, test: a }))
+    ...asked.map((a) => ({ name: a.move === pick ? `Your pick: ${a.move}` : `Other: ${a.move}`, fen: f.fen, san: a.line, tone: f.winChanceBefore - a.winChance <= 5 ? 'good' : 'bad', of: 'tried', move: a.move, test: a }))
       .sort((a, b) => b.name.startsWith('Your pick') - a.name.startsWith('Your pick')),
   ];
   el.innerHTML = `<div class="chips" role="tablist" aria-label="Lines">${lines.map((l, i) => `<button class="chip" role="tab" data-line="${i}" aria-selected="${!i}">${esc(l.name)}</button>`).join('')}</div>
@@ -661,32 +737,64 @@ function insights() {
         ${h.trend ? `<p class="small" style="margin:4px 0 0">Last ${h.trend.window} games: ${h.trend.recent}. The ${h.trend.window} before: ${h.trend.before}. ${h.trend.clear ? (h.trend.recent < h.trend.before ? 'That\'s a real improvement.' : 'It\'s getting worse.') : 'Too close to call a change.'}</p>` : ''}
         <button class="link" data-theme="${h.theme}">Train this</button></li>`).join('') || '<li>Analyze some games first.</li>'}</ul>`;
   }
-  view.innerHTML = `<h1>Insights</h1><div class="chips" role="tablist">${tabs.map(([k, n]) => `<button class="chip" role="tab" data-tab="${k}" aria-selected="${insightTab === k}">${n}</button>`).join('')}</div>${body}`;
+  view.innerHTML = `<h1>Statistics</h1>${filters()}<select id="statView" aria-label="Statistic">${tabs.map(([k,n])=>`<option value="${k}" ${k===insightTab?'selected':''}>${n}</option>`).join('')}</select>${body}`;
+  $('#statView').onchange=e=>{insightTab=e.target.value;insights();};
+  const rows=view.querySelectorAll('.list li');
+  for (const row of rows) {
+    const name=row.querySelector('b');
+    if(!name) continue;
+    const sub=name.nextElementSibling;
+    const label=name.textContent+(sub?.matches('span')?' · '+sub.textContent:'');
+    if(sub?.matches('span')) sub.remove();
+    name.remove();
+    row.querySelector('br')?.remove();
+    row.style.padding='0';
+    const body=document.createElement('div');
+    body.append(...row.childNodes);
+    row.append(body);
+    fold(body,label);
+  }
   if (insightTab === 'dna') profile(view, state, showExample);
   view.onclick = (e) => {
-    const d = e.target.closest('[data-tab],button[data-theme],[data-material],[data-level]')?.dataset;
+    const d = e.target.closest('button[data-theme],[data-material],[data-level]')?.dataset;
     if (!d) return;
-    if (d.tab) { insightTab = d.tab; insights(); }
-    else if (d.theme || d.material) { focus = d.theme ? { theme: d.theme } : { material: d.material }; location.hash = '#train'; }
+    if (d.theme || d.material) { focus = d.theme ? { theme: d.theme } : { material: d.material }; location.hash = '#train'; }
     else { levelOnly = e.target.checked; if (e.target.matches('input')) insights(); }
   };
 }
 
 // ---------- Games ----------
 
-let shown = 40;
+let page = 0;
 function gameList() {
   const count = {};
   for (const m of state.moments) if (m.kind === 'mistake') count[m.game_id] = (count[m.game_id] || 0) + 1;
-  view.innerHTML = `<h1>Review games</h1><p class="soft">${plural(state.games.length, 'game')}, ${state.games.filter((g) => g.analyzed_at).length} analyzed.</p>${jobCard()}
-    <ul class="list">${state.games.slice(0, shown).map((g) => `<li><a class="item" href="#game" data-game="${esc(g.id)}"><span class="tag ${g.result}">${{ win: 'Won', loss: 'Lost', draw: 'Drew' }[g.result]}</span>
-      <span class="grow"><b>${esc(g.color === 'w' ? g.black : g.white)}</b> <span class="small soft num">${(g.color === 'w' ? g.black_elo : g.white_elo) || ''}</span><br><span class="small soft">${g.played_at ? new Date(g.played_at).toLocaleDateString() : 'No date'}${g.time_class ? `, ${esc(g.time_class)}` : ''}</span></span>
-      <span class="small soft num">${g.analyzed_at ? plural(count[g.id] || 0, 'mistake') : 'Not analyzed'}</span></a></li>`).join('')}</ul>
-    ${state.games.length > shown ? '<button class="btn" data-more>Show more</button>' : ''}`;
-  view.onclick = (e) => { wireJob(e); const row = e.target.closest('[data-game]'); if (row) openGame = row.dataset.game; if (e.target.matches('[data-more]')) { shown += 40; gameList(); } };
+  const size=5, total=state.games.length, pages=Math.max(1,Math.ceil(total/size));
+  page=Math.min(page,pages-1);
+  view.innerHTML=`<div class="heading"><h1>My games</h1><button class="link" id="syncNow">${config().username?'Sync':'Import'}</button></div>
+    ${filters()}
+    <p class="soft small">${plural(total,'game')} · Tap a game to replay it or try a move.</p>
+    ${jobCard()}
+    <div class="gameCards">${state.games.slice(page*size,(page+1)*size).map(g=>`<a href="#game" data-game="${esc(g.id)}">
+      <span class="tag ${esc(g.result)}">${{win:'Won',loss:'Lost',draw:'Drew'}[g.result]}</span>
+      <span class="grow"><b>${esc(g.color==='w'?g.black:g.white)}</b><small>${esc(formatName(g.time_class))} · ${g.played_at?new Date(g.played_at).toLocaleDateString():'Undated'}</small></span>
+      <small>${g.analyzed_at?plural(count[g.id]||0,'mistake'):'Replay'}</small> ›</a>`).join('') || '<p>No games here yet. <a href="#setup">Add games</a></p>'}</div>
+    ${pages>1?`<div class="pager"><button class="link" data-page="-1" ${page?'':'disabled'}>Previous</button>${page+1} / ${pages}<button class="link" data-page="1" ${page+1===pages?'disabled':''}>Next</button></div>`:''}`;
+  const jobPanel=view.querySelector('section.card');
+  if(jobPanel && !job.running) fold(jobPanel,'Analyze games · '+state.games.filter(g=>!g.analyzed_at).length+' pending');
+  view.onclick=e=>{
+    wireJob(e);
+    const row=e.target.closest('[data-game]');
+    if(row) openGame=row.dataset.game;
+    if(e.target.id==='syncNow') {
+      if(config().username) sync();
+      else location.hash='#setup';
+    }
+    if(e.target.dataset.page) {page+=Number(e.target.dataset.page);gameList();window.scrollTo(0,0);}
+  };
 }
 
-async function gameReview(id) {
+async function gameReview(id,showTurns=false) {
   if (!id) { location.hash = '#games'; return; }
   view.innerHTML = '<p class="soft">Opening the game…</p>';
   let g;
@@ -697,21 +805,40 @@ async function gameReview(id) {
   const mistakes = g.moments.filter((m) => m.kind === 'mistake');
   const graph = g.summary?.graph || [];
   const pts = graph.map((w, i) => `${(i / Math.max(1, graph.length - 1)) * 300},${100 - w}`).join(' ');
-  view.innerHTML = `<div class="busy"><a class="link" href="#games">All games</a><h1>${esc(g.white)} v ${esc(g.black)}</h1>
-    <p class="soft">${esc(g.opening || '')}${/^https:\/\//.test(g.url || '') ? ` <a href="${esc(g.url)}" target="_blank" rel="noopener">Open original</a>` : ''}</p>
+  view.innerHTML = `<div class="busy"><div class="gamehead"><a href="#games">‹ Games</a><h1>${esc(g.white)} v ${esc(g.black)}</h1></div>
+    <p class="soft small">${esc(g.opening || '')}${/^https:\/\//.test(g.url || '') ? ` <a href="${esc(g.url)}" target="_blank" rel="noopener">Open original</a>` : ''}</p>
     <div id="gameViews"><div id="replay"><div id="board"></div><div class="lineplay"><button class="btn" data-go="-1" aria-label="Back one move">‹</button><p class="num" style="text-align:center"></p><button class="btn" data-go="1" aria-label="Forward one move">›</button></div>
     </div><div id="turns">${graph.length ? `<p class="small soft" style="margin:14px 0 4px">Your win chance through the game</p><svg class="graph" viewBox="0 0 300 100" preserveAspectRatio="none" role="img" aria-label="Win chance graph"><line x1="0" x2="300" y1="50" y2="50" stroke="var(--line)" stroke-width="1" vector-effect="non-scaling-stroke"/><polyline points="${pts}" fill="none" stroke="var(--ink)" stroke-width="2" vector-effect="non-scaling-stroke"/>${mistakes.map((m) => `<line x1="${(m.ply / (graph.length - 1)) * 300}" x2="${(m.ply / (graph.length - 1)) * 300}" y1="0" y2="100" stroke="var(--flag)" stroke-width="2" vector-effect="non-scaling-stroke"/>`).join('')}</svg>` : ''}
     <h2 style="margin-top:20px">${g.analyzed_at ? (mistakes.length ? 'Turning points' : 'No big mistakes in this one') : 'Not analyzed yet'}</h2>
+    ${g.analyzed_at?'':'<button class="btn main" id="oneGame">Analyze this game</button><div id="oneStatus"></div>'}
     <ul class="list">${mistakes.map((m) => `<li><button class="item" data-moment="${esc(m.id)}"><span class="tag num">${m.facts.moveNumber}${m.facts.you === 'white' ? '.' : '…'} ${esc(m.facts.played.move)}</span><span class="grow">${esc(THEMES[m.theme].name)}</span><span class="small soft num">−${Math.round(m.win_loss)}</span></button></li>`).join('')}</ul></div></div></div>
     <section id="position" class="busy" hidden><button class="link" id="backTurns">← Turning points</button>
       <strong id="turnTitle"></strong><div id="detail"></div></section>`;
   const board = new Board($('#board'), { orientation: g.color });
-  lenses(board);
   const review = explore($('#replay'), board, getEngine, g.color, null, {graph,moves});
+  lenses(board);
   review({fen:moves[0]?.before || c.fen(),san:moves.map(m=>m.san),of:'replay'});
   const game = $('#gameViews').parentElement;
   const position = $('#position');
-  panels($('#gameViews'),'Game review',[['Replay',[$('#replay')]],['Turning points',[$('#turns')]]]);
+  const choose=panels($('#gameViews'),'Game review',[['Replay',[$('#replay')]],['Turning points',[$('#turns')]]]);
+  if(showTurns) choose('Turning points');
+  const one=$('#oneGame');
+  if(one) one.onclick=async()=>{
+    if(job.running) return toast('Analysis in progress. Try again when it finishes.');
+    if(state.games.find(x=>x.id===id)?.analyzed_at) return gameReview(id,true);
+    one.hidden=true;
+    const pending=analyzeAll(1,id);
+    const status=$('#oneStatus');
+    status.innerHTML=jobCard();
+    status.onclick=wireJob;
+    await pending;
+    if(!one.isConnected) return;
+    status.replaceChildren();
+    one.hidden=false;
+    if(!state.games.find(x=>x.id===id)?.analyzed_at) return;
+    if(one.closest('section').hidden) one.textContent='Show analysis';
+    else gameReview(id,true);
+  };
   $('#backTurns').onclick = () => {
     position.hidden = true;
     $('#detail').replaceChildren();
@@ -743,10 +870,9 @@ function setup() {
       <button class="btn main" id="installRelease" hidden>Update now</button>
     </section><label>Appearance <select id="appearance"><option value="auto">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
     ${standalone || !/iPhone|iPad|Android/.test(navigator.userAgent) ? '' : '<section class="card"><h2>Add it to your Home Screen first</h2><p class="small soft">Use your browser\'s Share or menu button, choose Add to Home Screen, then open it from there. Your progress is saved in that copy, and iPhones can clear data from sites you haven\'t opened for a week.</p></section>'}
-    <section class="card"><h2>Your Chess.com games</h2><p class="small soft">No login needed. New games load each time you open the app.</p>
+    <section class="card"><h2>Your Chess.com games</h2><p class="small soft">No login needed. Checks for new games when you open or return.</p>
       <form id="cc"><label for="user">Username</label><input id="user" type="text" autocapitalize="none" autocorrect="off" autocomplete="off" spellcheck="false" value="${esc(c.username)}" required>
-      <label for="lim">How many recent games</label><input id="lim" type="number" inputmode="numeric" min="10" max="2000" value="${c.gameLimit}">
-      <fieldset style="margin-top:14px"><legend>Include</legend><div class="checks">${['bullet', 'blitz', 'rapid', 'daily'].map((t) => `<label><input type="checkbox" name="tc" value="${t}" ${c.timeClasses.includes(t) ? 'checked' : ''}> ${t[0].toUpperCase() + t.slice(1)}</label>`).join('')}</div></fieldset>
+      <p class="small soft">Automatically imports the latest 50 games each for bullet, blitz and rapid. Your saved games stay here.</p>
       <button class="btn main">Get my games</button></form>
       <details><summary>Add a PGN file instead</summary>
       <label for="names">Names you play under <span class="soft small">(comma separated)</span></label><input id="names" type="text" autocapitalize="none" value="${esc(c.aliases.join(', '))}">
@@ -767,27 +893,34 @@ function setup() {
     url.searchParams.set('refresh',String(Date.now()));
     location.replace(url.href);
   };
-  paintRelease();
-  $('#appearance').value = c.theme || 'auto';
+  $('#appearance').value = c.theme || 'dark';
   $('#appearance').onchange = async e => {
     const theme = e.target.value;
     document.documentElement.dataset.theme = theme;
     await api('PUT','settings',{theme});
     await refresh();
   };
+  for (const card of [...view.querySelectorAll(':scope > section.card')]) {
+    const title=card.querySelector('h2');
+    if(!title || card.querySelector('#checkRelease')) continue;
+    fold(card,title.textContent,!!card.querySelector('#cc') && !c.username);
+    title.remove();
+  }
+  paintRelease();
   const saveNames = () => {
-    const next = { username: $('#user').value.trim(), aliases: $('#names').value.split(',').map((s) => s.trim()).filter(Boolean), gameLimit: Math.max(10, Math.min(2000, Number($('#lim').value) || 200)), timeClasses: [...[...view.querySelectorAll('[name=tc]:checked')].map((x) => x.value), 'classical'] };
+    const next = { username: $('#user').value.trim(), aliases: $('#names').value.split(',').map((s) => s.trim()).filter(Boolean) };
     return api('PUT', 'settings', next).then(() => { state.settings = { ...state.settings, ...next }; return next; });
   };
   $('#cc').onsubmit = async (e) => {
     e.preventDefault();
-    if (!view.querySelector('[name=tc]:checked')) return toast('Pick at least one time control.');
+    if (syncing) return toast('Sync in progress.');
+    filter='all'; applyFilter();
     const btn = $('button', e.target);
     btn.disabled = true; btn.textContent = 'Loading your games…';
-    const before = state.games.length;
+
     try { await saveNames(); await sync(); } catch (err) { toast(err.message); }
     btn.disabled = false; btn.textContent = 'Get my games';
-    if (state.games.length > before && location.hash === '#setup') location.hash = '#train';
+    if (!syncError && location.hash === '#setup') location.hash = '#home';
   };
   $('#history').onchange = async e => { await api('PUT', 'settings', { useHistory: e.target.checked }); await refresh(); };
   if ($('#ai')) $('#ai').onsubmit = async (e) => { e.preventDefault(); if (!aiKey.set($('#key').value.trim())) return toast('This browser won\'t save the key.'); await refresh(); setup(); toast('AI coach is on'); };
@@ -803,23 +936,23 @@ function setup() {
   $('#restore').onchange = async (e) => {
     const [file] = e.target.files;
     e.target.value = '';
-    if (!file || (state.games.length && !confirm('Replace everything on this device with the backup?'))) return;
+    if (!file || (all.games.length && !confirm('Replace everything on this device with the backup?'))) return;
     try { await restore(await file.text()); location.hash = '#train'; location.reload(); } catch (err) { toast(err.message); }
   };
   $('#paste').oninput = (e) => { pasted.text = e.target.value; };
-  view.onchange = (e) => { if (e.target.matches('#names, [name=tc], #lim')) saveNames().catch((err) => toast(err.message)); };
+  view.onchange = (e) => { if (e.target.matches('#names')) saveNames().catch((err) => toast(err.message)); };
 
   const add = async (texts) => {
     const c2 = await saveNames();
-    const known = new Set(state.games.map((g) => g.id));
-    let added = 0, total = 0, unknown = 0, filtered = 0, repeats = 0, detected = null;
+    const known = new Set(all.games.map((g) => g.id));
+    let added = 0, total = 0, unknown = 0, repeats = 0, detected = null;
     toast('Reading your games…');
     for (const text of texts) {
       const r = await fromPgn(text, [c2.username, ...c2.aliases]);
       if (r.games.length && r.detected && ![c2.username, ...c2.aliases].some(n => n.toLowerCase() === r.detected.toLowerCase()) &&
           !confirm('Import these games as ' + r.detected + ' and remember this alias?')) continue;
-      const wanted = r.games.filter((g) => !g.time_class || c2.timeClasses.includes(g.time_class));
-      total += r.total; unknown += r.skipped; filtered += r.games.length - wanted.length; detected ||= r.detected;
+      const wanted = r.games;
+      total += r.total; unknown += r.skipped; detected ||= r.detected;
       const fresh = wanted.filter((g) => !known.has(g.id));
       repeats += wanted.length - fresh.length;
       fresh.forEach((g) => known.add(g.id));
@@ -831,8 +964,8 @@ function setup() {
     }
     if (!total) return toast('No games found in that. It should be a PGN file.');
     if (unknown === total) return toast('Couldn\'t tell which player is you. Check the username, then try again.');
-    toast([`Added ${plural(added, 'game')}`, repeats && `${repeats} already here`, filtered && `${filtered} in other time controls`, unknown && `${unknown} skipped`].filter(Boolean).join(', '));
-    if (added) { pasted.text = ''; location.hash = '#train'; }
+    toast([`Added ${plural(added, 'game')}`, repeats && `${repeats} already here`, unknown && `${unknown} skipped`].filter(Boolean).join(', '));
+    if (added) { filter='all'; applyFilter(); pasted.text = ''; location.hash = '#games'; }
   };
   $('#file').onchange = async (e) => {
     const files = [...e.target.files];
@@ -847,9 +980,10 @@ let releasePending = false;
 let releaseMessage = '';
 let lastCheck = 0;
 function paintRelease() {
-  const settings = $('.mast a[href="#setup"]');
-  settings.textContent = newRelease ? 'Update ↑' : 'Settings';
+  $('#updateBadge').hidden = !newRelease;
   if (!$('#releaseStatus')) return;
+  const release=$('#releaseStatus').closest('details');
+  if(newRelease && release) release.open=true;
   $('#checkRelease').disabled = releasePending;
   $('#installRelease').hidden = !newRelease || releasePending;
   $('#releaseStatus').textContent = releasePending ? 'Checking…' : newRelease
@@ -890,22 +1024,40 @@ start();
 
 
 function home() {
-  const list = habits(state.games,state.moments);
-  const due = state.moments.filter(m=>m.due_at<=Date.now());
-  const dueThemes = new Set(due.map(m=>m.theme));
-  const topic = list.find(h=>dueThemes.has(h.theme));
-  const ids = session(due, topic, sessionSize());
-  const count = state.games.filter(g=>g.analyzed_at).length;
-  const title = topic?.name || (ids.length?'Mixed practice':count?'Caught up for today':'Find your first lesson');
-  const hint = topic?.habit || (ids.length?'Practice finding the strongest reply.':count?'Review your games or explore your recent patterns.':'Import and analyze games to turn your mistakes into exercises.');
-  view.innerHTML = `<section class="hero"><span>Today · ${plural(count,"game")} analyzed</span><h1>${esc(title)}</h1><p>${esc(hint)}</p>
-    ${ids.length ? `<button class="btn" id="begin">Start training · ${plural(ids.length,'position')}</button>` :
-    state.games.length ? '<a class="btn" href="#games">Review games</a>' : '<a class="btn" href="#setup">Add games</a>'}</section>
-    ${jobCard()}${report(state)}
-    ${list.length?`<section class="card"><h2>Top practice priority</h2><p>${esc(list[0].name)} · ${list[0].games} of ${count} analyzed games</p><a href="#coach">See the plan →</a></section>`:''}`;
-  view.onclick = e=>{
+  filter='all'; focus=null; page=0; applyFilter();
+  const {username,aliases,profile}=config();
+  const user=username.trim(), name=user||aliases[0]||'Welcome';
+  const info=user && profile?.user===user.toLowerCase()?profile:null;
+  const {streak,thisWeek}=activity(all.attempts);
+  const due=all.moments.filter(m=>m.due_at<=Date.now()).length;
+  const topic=habits(all.games,all.moments)[0];
+  const ratings=formats.map(t=>{
+    const delta=weeklyDelta(info,t);
+    return `<a href="#games" data-speed="${t}"><small>${formatName(t)}</small><strong>${info?.ratings[t]??'—'}</strong>
+      ${delta==null?'':`<small class="${delta>0?'gain':delta<0?'drop':''}">${delta>0?'+':''}${delta}</small>`}</a>`;
+  }).join('');
+  view.innerHTML=`<section class="hero profile">
+    <a href="#setup"><span class="avatar">${esc(name==='Welcome'?'♟':name.slice(0,2))}</span> ${user?'Chess.com':'My profile'}</a>
+    <h1>${esc(name)}</h1>
+    ${user||all.games.length?`<div>${streak}-day streak · ${thisWeek.filter(a=>a.failed_step==='none').length} solved this week</div>`:
+      '<p>Turn your games into puzzles.</p>'}</section>
+    ${user?`<div class="heading"><h2>Ratings <small>· 7-day change</small></h2><button class="link" id="syncNow">Sync ↻</button></div>
+      <div class="tiles ratings">${ratings}</div>
+      <small class="stamp">${esc(syncError || (info?.updated?'Updated '+new Date(info.updated).toLocaleString(undefined,{dateStyle:'short',timeStyle:'short'}):'Ratings unavailable'))}</small>`:
+      '<a class="btn main connect" href="#setup">Connect Chess.com or import a PGN</a>'}
+    ${job.running?jobCard():''}
+    ${all.games.length?`<div class="tiles actions"><a href="#games"><span>♜</span>My games<small>${all.games.length} saved</small></a>
+      <a href="#train"><span>♞</span>Practice puzzles<small>${due?due+' ready':'Choose a session'}</small></a></div>
+    <details class="fold"><summary>What to work on</summary>
+      ${topic?`<h2>${esc(topic.name)}</h2><p>${esc(topic.habit)}</p><a href="#coach">Open coaching plan →</a>`:
+        '<p>Analyze games to find patterns in your mistakes.</p><a href="#games">Find practice positions →</a>'}</details>
+    <details class="fold"><summary>My progress</summary>${report(all)}<a href="#insights">All statistics →</a></details>`:
+    '<p class="soft">Play on Chess.com, then return here to replay a game, try another move or practice a mistake.</p>'}`;
+  view.onclick=e=>{
     wireJob(e);
-    if(e.target.id==='begin') runSession(ids,topic);
+    if(e.target.id==='syncNow') sync();
+    const t=e.target.closest('[data-speed]')?.dataset.speed;
+    if(t) {filter=t;page=0;focus=null;applyFilter();}
     if(e.target.dataset.day) {
       const d=new Date(+e.target.dataset.day);
       const matches=state.attempts.filter(a=>new Date(a.at).toDateString()===d.toDateString());
@@ -917,11 +1069,10 @@ function home() {
 function coach() {
   const list=habits(state.games,state.moments);
   const available = new Set(state.moments.filter(m=>m.due_at<=Date.now()).map(m=>m.theme));
-  view.innerHTML=`<h1>Your coach</h1><p class="soft">Ranked by total estimated win chance lost. Open a position for the moves and an explanation.</p>
-    ${list.slice(0,5).map((h,i)=>`<section class="card"><span class="eyebrow">${i?'Practice next':'First priority'} · ${plural(h.games,'game')}</span>
-    <h2>${esc(h.name)}</h2><p>${esc(h.habit)}</p>
+  view.innerHTML=`<h1>Coaching plan</h1>${filters()}<p class="small soft">Biggest drops in win chance first.</p>
+    ${list.slice(0,5).map((h,i)=>`<details class="fold"><summary>${i+1}. ${esc(h.name)} · ${plural(h.games,'game')}</summary><p>${esc(h.habit)}</p>
     <div class="row"><button class="btn main" data-drill="${i}" ${available.has(h.theme)?'':'disabled'}>${available.has(h.theme)?'Train':'Not due'}</button><button class="btn" data-example="${i}">See example</button></div>
-    ${transfer(state,h.theme)}</section>`).join('') || '<p>Analyze games to find your first pattern.</p><a class="btn" href="#games">Review games</a>'}`;
+    ${transfer(state,h.theme)}</details>`).join('') || '<p>Analyze games to find your first pattern.</p><a class="btn" href="#games">Review games</a>'}`;
   view.onclick=e=>{
     const d=e.target.dataset;
     if(d.drill!==undefined) {focus={theme:list[d.drill].theme};location.hash='#train';}

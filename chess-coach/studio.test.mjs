@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Chess} from './lib/chess.js';
-import {fromPgn} from './importer.js';
+import {fromPgn,fromChessCom,formats,weeklyDelta} from './importer.js';
 import {highlights, memory, signals} from './studio.js';
 import {studyPosition} from './analyze.js';
 import {openingTable} from './insights.js';
@@ -150,4 +150,46 @@ test('material concessions require a Stockfish preference and an actual capture'
   const line=['Bxf7+','Kxf7','Kf2'];
   assert.ok(lessons(fen,line[0],line,true).some(i=>i.title==='Possible sacrifice'));
   assert.ok(!topics(fen,line[0],line).includes('Possible sacrifice'));
+});
+
+test('Chess.com sync counts formats separately, skips repeats and keeps a weekly baseline',async t=>{
+  const root='https://api.chess.com/pub/player/me/games/';
+  const archives=['old','recent'].map(x=>root+x);
+  const now=Math.floor(Date.now()/1000);
+  const game=(i,type)=>({
+    url:'https://www.chess.com/game/live/'+(1000*formats.indexOf(type)+100+i),
+    pgn:'[White "Me"]\n[Black "Other"]\n[Result "1-0"]\n\n1. e4 e5 1-0',
+    time_class:type,rules:'chess',white:{username:'Me',rating:1300-i},rated:true,end_time:now-i*100
+  });
+  const recent=formats.flatMap(type=>Array.from({length:51},(_,i)=>game(i,type)));
+  const old=formats.map(type=>({...game(52,type),end_time:now-8*86400}));
+  const stats={chess_blitz:{last:{rating:1300}}};
+  const fetched=[];
+  t.mock.method(globalThis,'fetch',async url=>{
+    fetched.push(url);
+    return Response.json(url.endsWith('archives')?{archives}:url.endsWith('stats')?stats:
+      {games:url===archives[1]?[...recent,recent[0]]:old});
+  });
+  const {found,profile}=await fromChessCom('Me',{known:new Set()});
+  assert.equal(found.length,150);
+  for(const type of formats) {
+    const games=found.filter(g=>g.time_class===type);
+    assert.equal(games.length,50);
+    assert.equal(games.at(-1).played_at,(now-4900)*1000);
+  }
+  assert.equal(weeklyDelta(profile,'blitz'),52);
+  assert.equal(weeklyDelta(profile,'rapid'),null);
+  const known=new Set(found.map(g=>g.id));
+  fetched.length=0;
+  recent.push(game(-1,'bullet'));
+  const next=await fromChessCom('me',{known,previous:profile,full:false});
+  assert.deepEqual(next.found.map(g=>g.time_class),['bullet']);
+  assert.equal(fetched.includes(archives[0]),false);
+  assert.equal(weeklyDelta(next.profile,'blitz'),52);
+});
+
+test('Chess.com rate limit stops requests immediately',async t=>{
+  const fetch=t.mock.method(globalThis,'fetch',async()=>new Response(null,{status:429}));
+  await assert.rejects(fromChessCom('me',{known:new Set()}),/asked us to wait/);
+  assert.equal(fetch.mock.callCount(),1);
 });

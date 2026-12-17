@@ -45,44 +45,79 @@ async function normalize(pgn, names, source, extra = {}) {
   };
 }
 
-// Newest first. Stops at `limit` games, or once a whole month is already stored.
-export async function fromChessCom(username, { limit, timeClasses, known, full = true }, onProgress = () => {}) {
-  const user = encodeURIComponent(username.trim().toLowerCase());
-  const get = async (url) => {
-    // Chess.com now and then answers without the header browsers need, so try a few times.
-    let res;
-    for (let n = 0; !res; n++) {
-      try { res = await fetch(url, n ? { cache: 'reload' } : {}); } catch (err) {
-        if (n === 3) throw err;
-        await new Promise((done) => setTimeout(done, 700 * 2 ** n));
-      }
+export const formats = ['bullet','blitz','rapid'];
+
+// Chess.com archives are monthly. Request one at a time and count known games
+// toward each quota so repeat visits don't keep importing older games.
+export async function fromChessCom(username, {known, full=true, limit=50, previous}, onProgress=()=>{}) {
+  const user=username.trim().toLowerCase();
+  const base='https://api.chess.com/pub/player/'+encodeURIComponent(user);
+  async function get(url) {
+    const response=await fetch(url,{cache:'no-cache'});
+    if (response.status===429) throw Object.assign(Error('Chess.com asked us to wait. Try again later.'),{slow:true});
+    if (response.status===404) throw Error('Check the Chess.com username.');
+    if (!response.ok) throw Error('Chess.com returned '+response.status);
+    return response.json();
+  }
+  const {archives}=await get(base+'/games/archives');
+  const now=Date.now(), week=now-7*86400000;
+  const prior=previous?.user===user ? previous : {};
+  const profile={user,ratings:{...prior.ratings},history:{...prior.history},at:now};
+
+  try {
+    const stats=await get(base+'/stats');
+    profile.ratings={};
+    for (const t of formats) {
+      const entry=stats['chess_'+t]?.last;
+      if (Number.isFinite(entry?.rating)) profile.ratings[t]=entry.rating;
     }
-    if (res.status === 404) throw new Error(`Chess.com has no player called "${username}".`);
-    if (res.status === 429) throw new Error('Chess.com asked us to slow down. Try again in a minute.');
-    if (!res.ok) throw new Error(`Chess.com returned an error (${res.status}).`);
-    return res.json();
-  };
-  const { archives } = await get(`https://api.chess.com/pub/player/${user}/games/archives`);
-  const found = [];
-  let seen = 0;
-  let missed = 0;
-  for (const url of archives.reverse()) {
-    if (seen >= limit) break;
+    profile.updated=now;
+  } catch(err) { if (err.slow) throw err; profile.updated=prior.updated || 0; }
+  const found=[], seen=new Set(), counts={bullet:0,blitz:0,rapid:0};
+  const history=new Map();
+  for (const t of formats) {
+    for(const h of prior.history?.[t] || []) history.set(t+'-'+h.at,{...h,type:t});
+  }
+  let missed=0;
+  for (const url of [...archives].reverse()) {
+    // A busy player can reach every quota before the weekly baseline.
+    if (formats.every(t=>counts[t]>=limit) && formats.every(t=>!profile.ratings[t] ||
+        [...history.values()].some(h=>h.type===t && h.at<=week))) break;
+    if (!/^https:\/\/api\.chess\.com\/pub\/player\//i.test(url)) continue;
     let games;
-    try { ({ games } = await get(url)); } catch (err) { if (++missed === 3) throw err; continue; }
-    const wanted = games.filter((g) => g.rules === 'chess' && g.pgn && timeClasses.includes(g.time_class)).sort((a, b) => b.end_time - a.end_time);
-    let fresh = 0;
-    for (const g of wanted) {
-      if (seen >= limit) break;
-      const n = await normalize(g.pgn, [username], 'chess.com', { url: g.url, played_at: g.end_time * 1000, time_class: g.time_class });
-      if (!n) continue;
-      seen++;
-      if (!known.has(n.id)) { found.push(n); fresh++; }
+    try { ({games}=await get(url)); }
+    catch(err) { if (err.slow || ++missed>=3) throw err; continue; }
+    let reachedKnown=false;
+    for (const g of games.sort((a,b)=>b.end_time-a.end_time)) {
+      const type=g.time_class;
+      if (g.rules!=='chess' || !g.pgn || !formats.includes(type)) continue;
+      const at=g.end_time*1000;
+      const side=[g.white,g.black].find(p=>same(p?.username,user));
+      if(g.rated && Number.isFinite(side?.rating)) history.set(type+'-'+at,{type,at,rating:side.rating});
+      if (counts[type]>=limit) continue;
+      const n=await normalize(g.pgn,[user],'chess.com',{url:g.url,played_at:at,time_class:type});
+      if (!n || seen.has(n.id)) continue;
+      seen.add(n.id);
+      counts[type]++;
+      if (known.has(n.id)) reachedKnown=true;
+      else found.push(n);
     }
     onProgress(found.length);
-    if (!full && wanted.length && !fresh) break;
+    if (!full && reachedKnown) break;
+
   }
-  return { found, missed };
+  for (const type of formats) {
+    const rows=[...history.values()].filter(r=>r.type===type).sort((a,b)=>b.at-a.at);
+    const baseline=rows.find(r=>r.at<=week);
+    profile.history[type]=rows.filter(r=>r.at>week || r===baseline);
+  }
+  return {found,missed,profile};
+}
+
+export function weeklyDelta(profile,type,now=Date.now()) {
+  const current=profile?.ratings?.[type];
+  const baseline=profile?.history?.[type]?.find(r=>r.at<=now-7*86400000);
+  return Number.isFinite(current) && baseline ? current-baseline.rating : null;
 }
 
 export async function fromPgn(text, names) {

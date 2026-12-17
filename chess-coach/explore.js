@@ -1,4 +1,4 @@
-import { lessons } from './lessons.js?v=13';
+import { lessons } from './lessons.js?v=14';
 import { Chess } from './lib/chess.js';
 import { passTurn, toSan } from './analyze.js';
 
@@ -60,7 +60,9 @@ export function explore(el, board, getEngine, player, facts, game = null) {
   const box = document.createElement('section');
   box.className='explore';
   box.innerHTML=`<div class="turn"></div><div class="tools"><button class="btn why"></button>
-    <button class="btn undo" hidden>Return to fork</button></div>
+    ${game?'<button class="btn suggestions">Next moves</button>':''}
+    <button class="btn options">Tools</button></div>
+    <button class="link undo" hidden>Return to fork</button>
     <div class="finding" role="status"></div><div class="choices"></div>
     <label hidden>Explored lines<select></select></label>
     <small class="soft source"></small>`;
@@ -86,6 +88,16 @@ export function explore(el, board, getEngine, player, facts, game = null) {
     strip.replaceChildren(movesMenu);
     replies.className='replies';
     $('.tools').after(replies);
+  }
+
+  function panel(name) {
+    box.dataset.panel=name;
+    for(const b of box.querySelectorAll('.tools button')) b.setAttribute('aria-expanded',b.classList.contains(name||'none'));
+    if(name!=='why') clearHighlights();
+  }
+  for (const name of ['suggestions','options']) {
+    const b=$('.'+name);
+    if(b) b.onclick=()=>panel(box.dataset.panel===name?'':name);
   }
 
   function moveLabel(i,san) {
@@ -170,7 +182,7 @@ export function explore(el, board, getEngine, player, facts, game = null) {
     board.el.querySelectorAll('.lesson-square').forEach(s=>s.classList.remove('lesson-square'));
   }
 
-  function teach(ideas) {
+  function teach(ideas,host=finding) {
     if (!ideas.length) return;
     const block=document.createElement('div');
     block.className='lesson';
@@ -203,7 +215,7 @@ export function explore(el, board, getEngine, player, facts, game = null) {
       (i?more:block).append(heading,body,button);
     }
     if (ideas.length>1) block.append(more);
-    finding.append(block);
+    host.append(block);
   }
 
   function jump(target, at, analyze = true) {
@@ -258,15 +270,19 @@ export function explore(el, board, getEngine, player, facts, game = null) {
     menu.value=String(tree.indexOf(branch));
 
     $('.turn').textContent = done ? (c.isCheckmate()?'Checkmate':'Draw') :
-      side(c.turn())+' to move · Tap a piece and a square to try a move.';
+      side(c.turn())+' to move · Try any legal move.';
 
     why.hidden=!index && (done || !!game);
     why.textContent=index?'Why '+moves[index-1]+'?':'Compare options';
     if (game) { replies.after(finding); finding.after(choices); }
+    $('.suggestions')?.toggleAttribute('hidden',done);
     finding.textContent='';
     choices.replaceChildren();
     if (game) nextMoves(new Chess(c.fen()),done);
-    if (analyze && branch.parent && index===branch.fork+1) explain(index-1);
+    if (analyze) {
+      if(branch.parent && index===branch.fork+1) {panel('why'); explain(index-1);}
+      else if(box.dataset.panel==='why' || !box.dataset.panel || done) panel('');
+    }
   }
 
   function fork(san,at) {
@@ -371,13 +387,34 @@ export function explore(el, board, getEngine, player, facts, game = null) {
       let analysis=finding;
       if (san && !terminal) {
         const ideas=lessons(c.fen(),san,played.line,played===rows[0]);
-        teach(ideas);
-        if (ideas.length) {
+        const best=rows[0];
+        const costly=played!==best && rank(best)-rank(played)>=70;
+        if (costly) {
+          const lead=document.createElement('strong');
+          const reply=played.line[1];
+          lead.textContent=san+(played.mate<0?' allows forced mate':best.mate>0?' misses a forced mate':' falls short')+
+            (reply?' after '+reply:'')+'.';
+          const reason=document.createElement('p');
+          reason.textContent=(reply?changes(after.fen(),reply).slice(0,2).join(' ')+' ':'')+
+            'Stockfish prefers '+best.line[0]+' ('+describe(best,c.turn())+') to '+san+' ('+describe(played,c.turn())+').';
+          finding.append(lead,reason);
+        } else {
+          const reply=played.line[1];
+          if(reply?.includes('x')) {
+            const capture=document.createElement('p');
+            capture.textContent='In this line, '+changes(after.fen(),reply)[0]+
+              (played!==best?' Compare '+best.line[0]+' before deciding.':' This is still the top move in this search.');
+            finding.append(capture);
+          }
+          teach(ideas);
+        }
+        if (costly || ideas.length) {
           analysis=document.createElement('details');
           const heading=document.createElement('summary');
           heading.textContent='Stockfish line · '+played.line.slice(0,4).join(' ');
           analysis.append(heading);
           finding.append(analysis);
+          if(costly) teach(ideas,analysis);
         }
       }
       for (const text of [notes.join(' '),comparisons.join(' ')]) {
@@ -386,11 +423,13 @@ export function explore(el, board, getEngine, player, facts, game = null) {
         p.textContent=text;
         analysis.append(p);
       }
+      for (const d of finding.querySelectorAll(':scope > details')) d.name='explanation';
       const hint=document.createElement('small');
       if (game) {
         const alternatives=document.createElement('details');
         const summary=document.createElement('summary');
         summary.textContent='Alternatives to '+san;
+        alternatives.name='explanation';
         alternatives.append(summary);
         finding.append(alternatives);
         alternatives.append(choices);
@@ -416,6 +455,8 @@ export function explore(el, board, getEngine, player, facts, game = null) {
   }
 
   why.onclick=()=>{
+    if(box.dataset.panel==='why') return panel('');
+    panel('why');
     if (game) replies.before(finding);
     explain(Math.max(0,index-1));
   };

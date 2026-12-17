@@ -12,7 +12,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Chess Coach">
 <meta name="referrer" content="no-referrer">
-<link rel="stylesheet" href="style.css?v=13">
+<link rel="stylesheet" href="style.css?v=14">
 </head>
 <body>
 <!--
@@ -207,18 +207,24 @@ https://github.com/shaack/cm-chessboard
               id="Shape"/>
     </g>
 </svg>
-<header class="mast"><a href="#home">♞ Chess Coach</a><a href="#coach">Coach</a><a href="#setup">Settings</a></header>
+<header class="mast"><a href="#home"><span>♞</span> Chess Coach</a>
+<a href="#setup" hidden id="updateBadge">Update ↑</a>
+<button id="menu" aria-label="Open menu" aria-controls="drawer" aria-haspopup="dialog"><svg width="24" height="24" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 6H21M3 12H21M3 18H21"/></svg></button></header>
+<dialog id="drawer" aria-label="Menu">
+<div class="heading"><h2>Chess Coach</h2><button aria-label="Close menu" id="closeMenu">×</button></div>
+<nav id="tabs" aria-label="Main">
+<a href="#home">Home<small>Profile and ratings</small></a>
+<a href="#games">My games<small>Replay moves and try alternatives</small></a>
+<a href="#train">Practice puzzles<small>Replay positions from your games</small></a>
+<a href="#coach">Coaching plan<small>What to work on next</small></a>
+<a href="#insights">Statistics<small>Openings, endings and trends</small></a>
+<a href="#setup">Settings<small>Connect, import and back up</small></a>
+</nav></dialog>
 <main id="view" tabindex="-1"><p class="soft">Opening your games…</p></main>
-<nav id="tabs" aria-label="Main" hidden>
-  <a href="#home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10L12 3L21 10V21H15V14H9V21H3Z"/></svg>Home</a>
-  <a href="#train"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21H19M7 18H17L15 12Q20 6 14 4L10 2L9 5L4 10L7 12L11 10L7 18Z"/></svg>Train</a>
-  <a href="#games"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4H10L12 6L14 4H21V19H14L12 21L10 19H3ZM12 6V21"/></svg>Review</a>
-  <a href="#insights"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V13H7V20ZM11 20V4H14V20ZM18 20V9H21V20Z"/></svg>Insights</a>
-</nav>
 <div id="toast" role="status"></div>
 <!-- Raise every v= number when any script changes, so phones never mix old and new files. -->
-<script type="importmap">{ "imports": { "./analyze.js": "./analyze.js?v=13", "./backend.js": "./backend.js?v=13", "./board.js": "./board.js?v=13", "./engine.js": "./engine.js?v=13", "./importer.js": "./importer.js?v=13", "./insights.js": "./insights.js?v=13", "./verify.js": "./verify.js?v=13" } }</script>
-<script type="module" src="app.js?v=13"></script>
+<script type="importmap">{ "imports": { "./analyze.js": "./analyze.js?v=14", "./backend.js": "./backend.js?v=14", "./board.js": "./board.js?v=14", "./engine.js": "./engine.js?v=14", "./importer.js": "./importer.js?v=14", "./insights.js": "./insights.js?v=14", "./verify.js": "./verify.js?v=14" } }</script>
+<script type="module" src="app.js?v=14"></script>
 </body>
 </html>
 

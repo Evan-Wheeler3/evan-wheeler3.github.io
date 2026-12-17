@@ -188,8 +188,8 @@ export function lenses(board) {
   };
   const box=document.createElement('div');
   box.innerHTML='<label>Board overlay <select>'+Object.keys(notes).map(n=>'<option>'+n+'</option>').join('')+'</select></label><p class="small soft"></p>';
-  const controls=board.el.nextElementSibling;
-  (controls?.classList.contains('lineplay') ? controls : board.el).after(box);
+  box.className='overlay-tools';
+  board.el.parentElement.querySelector('.explore').append(box);
   const select=box.querySelector('select');
   board.onDraw=()=>{
     if (select.value==='Off') return;
