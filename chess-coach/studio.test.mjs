@@ -31,3 +31,22 @@ test('history excludes future and duplicate examples, pressure excludes missing 
   assert.equal(memory({games,moments},moments[2]).length,1);
   assert.equal(signals(games)[4].n,0);
 });
+
+import {activity, transfer} from './journey.js';
+test('weekly streak spans Sunday and Monday without counting duplicate drills',()=>{
+  const now = new Date(2026,0,5,18);
+  const attempts = [4,5,5].map(d=>({at:+new Date(2026,0,d,10)}));
+  const report = activity(attempts,now);
+  assert.equal(report.streak,2);
+  assert.equal(report.lastWeek.length,1);
+  assert.equal(report.thisWeek.length,2);
+  assert.equal(report.days.at(-1).count,2);
+  assert.equal(activity([],now).streak,0);
+});
+test('before and after reports require games on both sides',()=>{
+  const m={id:'a',theme:'plan'};
+  const state={moments:[m],attempts:[{moment_id:'a',at:2}],games:[{played_at:1,analyzed_at:4,moments:[m]}]};
+  assert.match(transfer(state,'plan'),/Analyze games/);
+  state.games.push({played_at:3,analyzed_at:4,moments:[]});
+  assert.match(transfer(state,'plan'),/appeared in 0 of 1/);
+});

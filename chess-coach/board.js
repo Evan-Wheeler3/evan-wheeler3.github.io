@@ -17,9 +17,23 @@ export class Board {
 
   // marks: { e4: 'last' | 'good' | 'bad' }; arrows: [{ uci, tone }]
   show(fen, { marks = {}, arrows = [] } = {}) {
+    const old = this.chess;
     this.chess = new Chess(fen);
     Object.assign(this, { marks, arrows, picked: null });
     this.draw();
+    if (!old || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const changed = Array.from(this.el.querySelectorAll('[data-square]')).filter(el=>{
+      const s = el.dataset.square;
+      return old.get(s)?.color !== this.chess.get(s)?.color || old.get(s)?.type !== this.chess.get(s)?.type;
+    });
+    if (changed.length !== 2) return;
+    const from = changed.find(el=>!this.chess.get(el.dataset.square));
+    const to = changed.find(el=>this.chess.get(el.dataset.square));
+    const piece = to?.querySelector('svg');
+    if (!from || !piece?.animate) return;
+    to.style.zIndex = 2;
+    piece.animate([{transform:'translate('+(from.offsetLeft-to.offsetLeft)+'px,'+(from.offsetTop-to.offsetTop)+'px)'},{transform:'none'}],
+      {duration:200,easing:'ease-out'}).onfinish=()=>{to.style.zIndex='';};
   }
 
   tap(sq) {

@@ -67,7 +67,7 @@ export function signals(games) {
   return rows.map(r=>({n:r.length,...scoreRange(r.filter(Boolean).length,0,r.length)}));
 }
 
-export function profile(view,state) {
+export function profile(view,state,showExample) {
   const games = state.games.filter(g=>g.analyzed_at).sort((a,b)=>b.played_at-a.played_at);
   if (!games.length) return;
   const current = signals(games.slice(0,30)), past = signals(games.slice(30,60));
@@ -81,15 +81,53 @@ export function profile(view,state) {
   }).join('');
   const box = document.createElement('section');
   box.className='card dna';
-  box.innerHTML = `<h2>Chess DNA</h2><p class="soft">Last ${Math.min(30,games.length)} analyzed games · <b style="color:var(--good)">current</b> / previous 30 in gray</p>
+  box.innerHTML = `<h2>Chess DNA</h2><p class="soft">${games.length<10 ? 'Early results from '+games.length+' analyzed game'+(games.length===1?'':'s')+'. The chart appears after 10 games.' : 'Latest '+Math.min(30,games.length)+' games in green'+(games.length>30?' · earlier games in gray':'')}</p>
     <svg viewBox="0 0 220 220" role="img" aria-label="Eight indicators, numbered in table order">
     ${[22,44,66,86].map(r=>'<polygon fill="none" stroke="var(--line)" points="'+current.map((_,i)=>point(i,r)).join(' ')+'"/>').join('')}
     ${current.map((_,i)=>'<text text-anchor="middle" dy="4" fill="currentColor" transform="translate('+point(i,101)+')">'+(i+1)+'</text>').join('')}
     ${shape(past,'#969da6')}${shape(current,'var(--good)')}</svg>
-    <table><thead><tr><th>Signal</th><th>Now</th><th>Games</th><th>95%</th><th>Prior</th></tr></thead><tbody>
-    ${current.map((x,i)=>`<tr><td>${i+1} ${names[i]}</td><td>${x.n?x.score+'%':'—'}</td><td>${x.n}</td><td>${x.n?x.low+'–'+x.high:'—'}</td><td>${past[i].n?past[i].score+'%':'—'}</td></tr>`).join('')}</tbody></table>
-    <details><summary>How to read these scores</summary>These are game-level proxies. Most show the share with no flagged error of that type. Analysis samples only key mistakes. Planning uses games past move 16. Openings require a named opening. Endgames require a recorded ending. Pressure requires new analysis with low clock time. Calculation means no 15-point drop on your turns in the quick scan. Conversion counts wins after reaching 80% on your turn. Ranges are Wilson intervals in percent. Gaps mean no samples.</details>`;
-  view.querySelector('h1').after(box);
+    <p class="small soft">Higher is better. Tap a score for its meaning, uncertainty and a training tip.</p>
+    <div class="signals"></div>
+    <details><summary>About the numbers</summary>The analysis examines selected mistakes in depth, so some go uncounted. Each percentage is the share of eligible games meeting the rule. The 95% Wilson range shows sampling uncertainty. A wider range means less certainty. Blank axes have no eligible games.</details>`;
+  if (games.length<10) box.querySelector('svg').remove();
+  const rules = [
+    ['No missed material win or mate','List forcing moves before choosing.',m=>['missed_tactic','missed_mate'].includes(m.theme)],
+    ['No drop of 15 or more win chance points on your turn in the quick scan','Calculate their strongest reply.',m=>m.win_loss>=15],
+    ['No planning error in games longer than 16 moves','Improve your least active piece.',m=>m.theme==='plan'],
+    ['No missed threat, exposed piece, tactic or mate allowed','Check what changed on their last move.',m=>['ignored_threat','allowed_mate','allowed_tactic','hung_moved'].includes(m.theme)],
+    ['No low-clock mistake in games with recorded time pressure','Save time for forcing positions. New analysis with clock data is required.',m=>m.low_time],
+    ['No endgame error in games with recorded endings','Check king activity before pushing pawns.',m=>m.phase==='endgame'],
+    ['Won after reaching 80% estimated win chance on your turn','Check counterplay before trading.',m=>m.kind==='mistake'],
+    ['No opening error in games with named openings','Review the first move where your position slipped.',m=>m.phase==='opening']
+  ];
+  const recent = games.slice(0,30).map(g=>({g,stats:signals([g])}));
+  current.forEach((x,i)=>{
+    const [rule,tip,match]=rules[i];
+    const prior=past[i];
+    const row=document.createElement('details');
+    const change=x.n && prior.n ? x.score-prior.score : null;
+    row.innerHTML=`<summary><span>${i+1} · ${names[i]}${x.n?'<small class="soft">'+x.n+' game'+(x.n===1?'':'s')+'</small>':''}</span><strong>${x.n?x.score+'%':'No data'}</strong></summary>
+      ${x.n?`<progress aria-label="${names[i]}" value="${x.score}" max="100"></progress>`:''}
+      <p>${rule}.</p>
+      <p class="soft small">${x.n?x.n+' eligible games · 95% range '+x.low+'–'+x.high+'%':'No eligible games yet.'}
+      ${change===null?'':' Previous group · '+prior.score+'% in '+prior.n+' games ('+(change>0?'+':'')+change+' percentage points).'}</p>
+      <p><b>Try this</b> · ${tip}</p>`;
+    if (x.n) row.querySelector('summary').style.setProperty('--score',x.score+'%');
+    for (const {g,stats} of recent) {
+      const result=stats[i];
+      if (!result.n || result.score) continue;
+      const example=g.moments?.find(m=>m.kind==='mistake' && match(m));
+      if (!example) continue;
+      const btn=document.createElement('button');
+      btn.className='btn';
+      btn.textContent='Review a related mistake · move '+(1+Math.floor(example.ply/2));
+      btn.onclick=()=>showExample(example.id);
+      row.append(btn);
+      break;
+    }
+    box.querySelector('.signals').append(row);
+  });
+  view.insertBefore(box, view.querySelector('[role=tablist]'));
 }
 
 const values = {p:1,n:3,b:3,r:5,q:9,k:100};
@@ -141,9 +179,9 @@ export function highlights(c,mode,me) {
 
 export function lenses(board) {
   const notes = {
-    Off:'', Control:'Green favors you, red favors them, gold means equal control.',
+    Off:'', Control:'Solid favors you, dashed favors them, double means equal control.',
     Hanging:'Attacked pieces without a defender.',
-    'Pins & skewers':'Potential pins in gold, skewers in red. Green marks the piece behind.',
+    'Pins & skewers':'Double borders show possible pins, dashed borders show skewers. Solid marks the piece behind.',
     Overload:'Sole defenders of multiple attacked pieces.',
     'King danger':'Enemy attacks in each king’s neighborhood.',
     'Weak squares':'Empty squares they attack that your pawns do not defend.'

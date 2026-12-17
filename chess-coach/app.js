@@ -1,4 +1,5 @@
-import { compare, lenses, profile, week, memory } from './studio.js?v=5';
+import { report, transfer, breakdown } from './journey.js?v=6';
+import { compare, lenses, profile, week, memory } from './studio.js?v=6';
 import { Chess } from './lib/chess.js';
 import { Engine } from './engine.js';
 import { Board } from './board.js';
@@ -37,17 +38,18 @@ async function start() {
     return;
   }
   $('#tabs').hidden = false;
-  if (!screens[location.hash.slice(1)]) history.replaceState(null, '', state.games.length ? '#train' : '#setup');
+  if (!screens[location.hash.slice(1)]) history.replaceState(null, '', state.games.length ? '#home' : '#setup');
   render();
   if (config().username) sync({ quiet: true });
 }
 
 let openGame = null;
-const screens = { train: trainHome, insights, games: gameList, game: gameReview, setup };
+const screens = { home, coach, train: trainHome, insights, games: gameList, game: gameReview, setup };
 function render() {
   if (!state) return;
   const name = location.hash.slice(1);
-  const screen = screens[name] || trainHome;
+  document.documentElement.dataset.theme = state.settings.theme || 'auto';
+  const screen = screens[name] || home;
   for (const a of document.querySelectorAll('#tabs a')) {
     const on = a.hash === `#${name === 'game' ? 'games' : name}`;
     on ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current');
@@ -149,7 +151,9 @@ const STEP = { threat: 'Spotting the threat', search: 'Finding the candidate mov
 function trainHome() {
   const list = habits(state.games, state.moments);
   const analyzed = state.games.filter((g) => g.analyzed_at).length;
-  const f = focus || (list[0] && { theme: list[0].theme });
+  const dueThemes = new Set(state.moments.filter(m=>m.due_at<=Date.now()).map(m=>m.theme));
+  const next = list.find(h=>dueThemes.has(h.theme)) || list[0];
+  const f = focus || (next && { theme: next.theme });
   const title = f?.theme ? THEMES[f.theme].name : f?.material ? `${f.material} positions` : '';
   const dueNow = state.moments.filter((m) => m.due_at <= Date.now()).length;
   const top = f?.theme && list.find((h) => h.theme === f.theme);
@@ -162,9 +166,9 @@ function trainHome() {
     ? `<h1>Bring in your games</h1><p class="soft">Enter your Chess.com username and the coach takes it from there.</p><a class="btn main" href="#setup">Add games</a>`
     : `<h1>${f ? 'Today\'s session' : 'Let\'s find your habits'}</h1>
     <p class="soft">${f ? 'Up to six positions from your own games, about 10 minutes.' : 'Analyze some games first. Twenty is enough to start.'}</p>
-    ${f ? `<section class="card"><p class="small soft">${focus ? 'You picked' : 'Costing you the most'}</p><h2>${esc(title)}</h2>
+    ${f ? `<section class="card"><p class="small soft">${focus ? 'You picked' : 'Practice focus'}</p><h2>${esc(title)}</h2>
       ${top ? `<p>${plural(top.count, 'time')} in ${plural(analyzed, 'game')}. ${esc(top.habit)}</p>` : ''}
-      <button class="btn main" data-act="go" ${dueNow ? '' : 'disabled'}>${dueNow ? 'Start' : 'Nothing due until tomorrow'}</button>
+      <button class="btn main" data-act="go" ${dueNow ? '' : 'disabled'}>${dueNow ? 'Start' : 'No positions due'}</button>
       ${focus ? '<button class="link" data-act="unfocus">Back to the coach\'s pick</button>' : ''}</section>` : ''}
     ${jobCard()}
     ${state.attempts.length >= 6 ? `<section class="card"><h2>Where your thinking slips</h2><p>${worst ? `Most often at <b>${STEP[worst[0]].toLowerCase()}</b>: ${worst[1]} of your last ${Math.min(60, state.attempts.length)} positions.` : 'No misses lately.'} You solved ${solved}.</p></section>` : ''}`;
@@ -180,10 +184,12 @@ function trainHome() {
 
 async function runSession(ids) {
   const results = [];
+  const route = location.hash;
   for (let i = 0; i < ids.length; i++) {
     view.innerHTML = '<p class="busy soft">Setting up the board…</p>';
     let m;
     try { m = await api('GET', `moments/${enc(ids[i])}`); } catch (err) { toast(err.message); return render(); }
+    if (location.hash !== route) return;
     const r = await exercise(m, i + 1, ids.length);
     if (!r) { await refresh().catch(() => {}); return render(); }
     results.push(r);
@@ -208,7 +214,8 @@ function exercise(m, n, total) {
   const passed = passTurn(f.fen);
 
   return new Promise((resolve) => {
-    const leave = () => { window.removeEventListener('hashchange', leave); resolve(null); };
+    let cancelled = false;
+    const leave = () => { cancelled = true; window.removeEventListener('hashchange', leave); resolve(null); };
     window.addEventListener('hashchange', leave);
     const finish = (v) => { window.removeEventListener('hashchange', leave); resolve(v); };
 
@@ -281,8 +288,9 @@ function exercise(m, n, total) {
       const good = (t) => f.winChanceBefore - t.winChance <= 5;
       const pick = tested.find((t) => t.move === ctx.chosen.san);
       const failed = good(pick) ? 'none' : f.threat && !ctx.threatOk ? 'threat' : tested.some(good) ? 'choice' : 'search';
+      if (cancelled) return;
       const saved = await api('POST', 'attempts', { moment_id: m.id, failed_step: failed, move: ctx.chosen.san, plan: ctx.plan });
-      reveal(failed, pick, tested, good, saved);
+      if (!cancelled) reveal(failed, pick, tested, good, saved);
     };
 
     const reveal = (failed, pick, tested, good, saved) => {
@@ -298,8 +306,30 @@ function exercise(m, n, total) {
       }[failed];
       view.innerHTML = `<div class="busy"><div class="verdict ${ok ? 'ok' : ''}"><h2>${ok ? 'You found it' : `Slipped at: ${STEP[failed].toLowerCase()}`}</h2><p>${why}</p>${passed ? `<p class="small">${threatNote}</p>` : ''}</div>
         ${m.kind === 'control' ? `<p class="small soft">There was no trick in this one. In your game you played ${esc(f.played.move)}, and it was fine.</p>` : `<p class="small soft">In your game you played ${esc(f.played.move)}.</p>`}
-        <div id="detail"></div><button class="btn main" data-next>${n < total ? 'Next position' : 'Finish'}</button><p class="small soft" style="margin-top:10px">Back in ${plural(saved.days, 'day')}.</p></div>`;
+        <section class="card recap"><h2>Your move · ${esc(pick.move)}</h2>
+        <p>${esc(moveStory(f,pick,'').why || 'Your move holds the position.')}</p>
+        <p><strong>Best line</strong> ${esc(f.best.line.slice(0,4).join(' '))}</p>
+        <p class="rule">${esc(THEMES[m.theme].habit || 'Check their strongest reply before you commit.')}</p>
+        <button class="btn" id="retry">Try again without changing your score</button><div id="retryBoard"></div><p role="status" id="feedback"></p></section>
+        <button class="btn main" data-next>${n < total ? 'Next position' : 'Finish'}</button><p class="small soft" style="margin-top:10px">Back in ${plural(saved.days, 'day')}.</p><div id="detail"></div></div>`;
       window.scrollTo(0, 0);
+      $('#retry').onclick = e => {
+        e.target.disabled = true;
+        const note=$('#feedback');
+        note.textContent='Play the strongest move you remember.';
+        const retryBoard=new Board($('#retryBoard'),{orientation:color,onMove: async mv=>{
+          note.textContent='Checking…';
+          retryBoard.onMove=null;
+          try {
+            const result=await testMove(f,mv.san);
+            note.textContent=good(result)?mv.san+' works. Well done!':mv.san+' falls short. Try another move.';
+          } catch(err) { note.textContent=err.message; }
+          finally { retryBoard.onMove=handle; }
+        }});
+        const handle=retryBoard.onMove;
+        retryBoard.show(f.fen);
+        retryBoard.el.scrollIntoView({block:'center'});
+      };
       const extra = tested.filter((t) => ![f.best.move, f.played.move].includes(t.move));
       momentDetail($('#detail'), m, { asked: extra, pick: pick.move, plan: ctx.plan && `In this position I chose ${pick.move}. My thinking: ${ctx.plan}` });
       $('[data-next]').onclick = () => finish(failed);
@@ -544,9 +574,10 @@ function insights() {
         <button class="link" data-theme="${h.theme}">Train this</button></li>`).join('') || '<li>Analyze some games first.</li>'}</ul>`;
   }
   view.innerHTML = `<h1>Insights</h1><div class="chips" role="tablist">${tabs.map(([k, n]) => `<button class="chip" role="tab" data-tab="${k}" aria-selected="${insightTab === k}">${n}</button>`).join('')}</div>${body}`;
-  profile(view, state);
+  profile(view, state, showExample);
+  if(state.games.length) view.insertAdjacentHTML('beforeend',breakdown(state.games,esc));
   view.onclick = (e) => {
-    const d = e.target.closest('[data-tab],[data-theme],[data-material],[data-level]')?.dataset;
+    const d = e.target.closest('[data-tab],button[data-theme],[data-material],[data-level]')?.dataset;
     if (!d) return;
     if (d.tab) { insightTab = d.tab; insights(); }
     else if (d.theme || d.material) { focus = d.theme ? { theme: d.theme } : { material: d.material }; location.hash = '#train'; }
@@ -560,7 +591,7 @@ let shown = 40;
 function gameList() {
   const count = {};
   for (const m of state.moments) if (m.kind === 'mistake') count[m.game_id] = (count[m.game_id] || 0) + 1;
-  view.innerHTML = `<h1>Games</h1><p class="soft">${plural(state.games.length, 'game')}, ${state.games.filter((g) => g.analyzed_at).length} analyzed.</p>${jobCard()}
+  view.innerHTML = `<h1>Review games</h1><p class="soft">${plural(state.games.length, 'game')}, ${state.games.filter((g) => g.analyzed_at).length} analyzed.</p>${jobCard()}
     <ul class="list">${state.games.slice(0, shown).map((g) => `<li><a class="item" href="#game" data-game="${esc(g.id)}"><span class="tag ${g.result}">${{ win: 'Won', loss: 'Lost', draw: 'Drew' }[g.result]}</span>
       <span class="grow"><b>${esc(g.color === 'w' ? g.black : g.white)}</b> <span class="small soft num">${(g.color === 'w' ? g.black_elo : g.white_elo) || ''}</span><br><span class="small soft">${g.played_at ? new Date(g.played_at).toLocaleDateString() : 'No date'}${g.time_class ? `, ${esc(g.time_class)}` : ''}</span></span>
       <span class="small soft num">${g.analyzed_at ? plural(count[g.id] || 0, 'mistake') : 'Not analyzed'}</span></a></li>`).join('')}</ul>
@@ -613,7 +644,7 @@ const pasted = { text: '' };
 function setup() {
   const c = config();
   const standalone = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
-  view.innerHTML = `<h1>Setup</h1>
+  view.innerHTML = `<h1>Settings</h1><label>Appearance <select id="appearance"><option value="auto">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
     ${standalone || !/iPhone|iPad|Android/.test(navigator.userAgent) ? '' : '<section class="card"><h2>Add it to your Home Screen first</h2><p class="small soft">Use your browser\'s Share or menu button, choose Add to Home Screen, then open it from there. Your progress is saved in that copy, and iPhones can clear data from sites you haven\'t opened for a week.</p></section>'}
     <section class="card"><h2>Your Chess.com games</h2><p class="small soft">No login needed. New games load each time you open the app.</p>
       <form id="cc"><label for="user">Username</label><input id="user" type="text" autocapitalize="none" autocorrect="off" autocomplete="off" spellcheck="false" value="${esc(c.username)}" required>
@@ -630,6 +661,13 @@ function setup() {
       <div class="row"><button class="btn" data-backup>Save backup</button><label class="btn file" for="restore" style="margin:0">Restore</label><input id="restore" class="sr" type="file"></div></section>
     <p class="small soft">Built with <a href="https://github.com/nmrugg/stockfish.js" target="_blank" rel="noopener">Stockfish</a> (GPL-3.0), chess.js, and pieces by Cburnett (CC BY-SA 3.0).</p>`;
 
+  $('#appearance').value = c.theme || 'auto';
+  $('#appearance').onchange = async e => {
+    const theme = e.target.value;
+    document.documentElement.dataset.theme = theme;
+    await api('PUT','settings',{theme});
+    await refresh();
+  };
   const saveNames = () => {
     const next = { username: $('#user').value.trim(), aliases: $('#names').value.split(',').map((s) => s.trim()).filter(Boolean), gameLimit: Math.max(10, Math.min(2000, Number($('#lim').value) || 200)), timeClasses: [...[...view.querySelectorAll('[name=tc]:checked')].map((x) => x.value), 'classical'] };
     return api('PUT', 'settings', next).then(() => { state.settings = { ...state.settings, ...next }; return next; });
@@ -699,3 +737,56 @@ function setup() {
 
 start();
 
+
+function home() {
+  const list = habits(state.games,state.moments);
+  const due = state.moments.filter(m=>m.due_at<=Date.now());
+  const dueThemes = new Set(due.map(m=>m.theme));
+  const topic = list.find(h=>dueThemes.has(h.theme));
+  const ids = session(due, topic);
+  const count = state.games.filter(g=>g.analyzed_at).length;
+  const title = topic?.name || (ids.length?'Mixed practice':count?'Caught up for today':'Find your first lesson');
+  const hint = topic?.habit || (ids.length?'Practice finding the strongest reply.':count?'Review your games or explore your recent patterns.':'Import and analyze games to turn your mistakes into exercises.');
+  view.innerHTML = `<section class="hero"><span>Today · ${plural(count,"game")} analyzed</span><h1>${esc(title)}</h1><p>${esc(hint)}</p>
+    ${ids.length ? `<button class="btn" id="begin">Start training · ${plural(ids.length,'position')}</button>` :
+    state.games.length ? '<a class="btn" href="#games">Review games</a>' : '<a class="btn" href="#setup">Add games</a>'}</section>
+    ${jobCard()}${report(state)}
+    ${list.length?`<section class="card"><h2>Top practice priority</h2><p>${esc(list[0].name)} · ${list[0].games} of ${count} analyzed games</p><a href="#coach">See the plan →</a></section>`:''}`;
+  view.onclick = e=>{
+    wireJob(e);
+    if(e.target.id==='begin') runSession(ids);
+    if(e.target.dataset.day) {
+      const d=new Date(+e.target.dataset.day);
+      const matches=state.attempts.filter(a=>new Date(a.at).toDateString()===d.toDateString());
+      $('#dayNote').textContent=d.toLocaleDateString()+' · '+matches.filter(a=>a.failed_step==='none').length+' solved in '+plural(matches.length,'attempt');
+    }
+  };
+}
+
+function coach() {
+  const list=habits(state.games,state.moments);
+  const available = new Set(state.moments.filter(m=>m.due_at<=Date.now()).map(m=>m.theme));
+  view.innerHTML=`<h1>Your coach</h1><p class="soft">Ranked by total estimated win chance lost. Open a position for the moves and an explanation.</p>
+    ${list.slice(0,5).map((h,i)=>`<section class="card"><span class="eyebrow">${i?'Practice next':'First priority'} · ${plural(h.games,'game')}</span>
+    <h2>${esc(h.name)}</h2><p>${esc(h.habit)}</p>
+    <div class="row"><button class="btn main" data-drill="${i}" ${available.has(h.theme)?'':'disabled'}>${available.has(h.theme)?'Train':'Not due'}</button><button class="btn" data-example="${i}">See example</button></div>
+    ${transfer(state,h.theme)}</section>`).join('') || '<p>Analyze games to find your first pattern.</p><a class="btn" href="#games">Review games</a>'}`;
+  view.onclick=e=>{
+    const d=e.target.dataset;
+    if(d.drill!==undefined) {focus={theme:list[d.drill].theme};location.hash='#train';}
+    if(d.example!==undefined) showExample(list[d.example].ids[0]);
+  };
+}
+
+async function showExample(id) {
+  const hash=location.hash;
+  try {
+    const m=await api('GET','moments/'+enc(id));
+    if(location.hash!==hash) return;
+    view.innerHTML='<button class="link" id="return">← Back</button><h1>'+esc(THEMES[m.theme].name)+'</h1><div class="busy" id="detail"></div>';
+    view.onclick=null;
+    $('#return').onclick=render;
+    momentDetail($('#detail'),m);
+    window.scrollTo(0,0);
+  } catch(err) {toast(err.message);}
+}
