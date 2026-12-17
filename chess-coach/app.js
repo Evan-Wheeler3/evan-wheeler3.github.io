@@ -1,5 +1,5 @@
-import { report, transfer, breakdown } from './journey.js?v=7';
-import { compare, lenses, profile, week, memory } from './studio.js?v=7';
+import { report, transfer, breakdown } from './journey.js?v=8';
+import { compare, lenses, profile, week, memory } from './studio.js?v=8';
 import { Chess } from './lib/chess.js';
 import { Engine } from './engine.js';
 import { Board } from './board.js';
@@ -40,6 +40,7 @@ async function start() {
   $('#tabs').hidden = false;
   if (!screens[location.hash.slice(1)]) history.replaceState(null, '', state.games.length ? '#home' : '#setup');
   render();
+  checkRelease();
   if (config().username) sync({ quiet: true });
 }
 
@@ -753,7 +754,12 @@ const pasted = { text: '' };
 function setup() {
   const c = config();
   const standalone = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
-  view.innerHTML = `<h1>Settings</h1><label>Appearance <select id="appearance"><option value="auto">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+  view.innerHTML = `<h1>Settings</h1>
+    <section class="card"><h2>Chess Coach v${esc(VERSION)}</h2>
+      <p class="soft" role="status" id="releaseStatus">Checks for updates when you open or return to the app.</p>
+      <button class="btn" id="checkRelease">Check for updates</button>
+      <button class="btn main" id="installRelease" hidden>Update now</button>
+    </section><label>Appearance <select id="appearance"><option value="auto">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
     ${standalone || !/iPhone|iPad|Android/.test(navigator.userAgent) ? '' : '<section class="card"><h2>Add it to your Home Screen first</h2><p class="small soft">Use your browser\'s Share or menu button, choose Add to Home Screen, then open it from there. Your progress is saved in that copy, and iPhones can clear data from sites you haven\'t opened for a week.</p></section>'}
     <section class="card"><h2>Your Chess.com games</h2><p class="small soft">No login needed. New games load each time you open the app.</p>
       <form id="cc"><label for="user">Username</label><input id="user" type="text" autocapitalize="none" autocorrect="off" autocomplete="off" spellcheck="false" value="${esc(c.username)}" required>
@@ -770,6 +776,16 @@ function setup() {
       <div class="row"><button class="btn" data-backup>Save backup</button><label class="btn file" for="restore" style="margin:0">Restore</label><input id="restore" class="sr" type="file"></div></section>
     <p class="small soft">Built with <a href="https://github.com/nmrugg/stockfish.js" target="_blank" rel="noopener">Stockfish</a> (GPL-3.0), chess.js, and pieces by Cburnett (CC BY-SA 3.0).</p>`;
 
+  $('#checkRelease').onclick = () => checkRelease(true);
+  $('#installRelease').onclick = () => {
+    if (!newRelease) return;
+    if (job.running || syncing) return toast('Finish syncing or analyzing games first.');
+    const url = new URL(location.href);
+    url.searchParams.set('v',newRelease);
+    url.searchParams.set('refresh',String(Date.now()));
+    location.replace(url.href);
+  };
+  paintRelease();
   $('#appearance').value = c.theme || 'auto';
   $('#appearance').onchange = async e => {
     const theme = e.target.value;
@@ -844,6 +860,50 @@ function setup() {
   $('[data-paste]').onclick = () => add([$('#paste').value]).catch((err) => toast(err.message));
 }
 
+let newRelease = null;
+let releasePending = false;
+let releaseMessage = '';
+let lastCheck = 0;
+function paintRelease() {
+  const settings = $('.mast a[href="#setup"]');
+  settings.textContent = newRelease ? 'Update ↑' : 'Settings';
+  if (!$('#releaseStatus')) return;
+  $('#checkRelease').disabled = releasePending;
+  $('#installRelease').hidden = !newRelease || releasePending;
+  $('#releaseStatus').textContent = releasePending ? 'Checking…' : newRelease
+    ? 'Version '+newRelease+' is available. Updating reloads this page. Save any edits first.'
+    : releaseMessage || 'Checks for updates on launch and resume.';
+}
+
+// Inspect the published entry point without executing it or touching site storage.
+async function checkRelease(manual = false) {
+  if (releasePending || (!manual && Date.now()-lastCheck < 15000)) return;
+  releasePending = true;
+  lastCheck = Date.now();
+  paintRelease();
+  const controller = new AbortController();
+  const timer = setTimeout(()=>controller.abort(),10000);
+  try {
+    const url = new URL('./', location.href);
+    url.searchParams.set('check',String(lastCheck));
+    const response = await fetch(url,{cache:'no-store', signal:controller.signal});
+    if (!response.ok) throw Error();
+    const version = (await response.text()).match(/<script\b[^>]*\bsrc=["'](?:\.\/)?app\.js\?v=(\d+)["']/i)?.[1];
+    if (!version || Number(version)<Number(VERSION)) throw Error();
+    newRelease = Number(version)>Number(VERSION) ? version : null;
+    releaseMessage = 'Up to date. Checks automatically on launch and resume.';
+  } catch {
+    newRelease = null;
+    releaseMessage = 'Could not verify the latest version. Check your connection and try again.';
+  } finally {
+    clearTimeout(timer);
+    releasePending = false;
+    paintRelease();
+  }
+}
+document.addEventListener('visibilitychange',()=>{ if (!document.hidden) checkRelease(); });
+window.addEventListener('pageshow',()=>checkRelease());
+window.addEventListener('online',()=>checkRelease(true));
 start();
 
 
