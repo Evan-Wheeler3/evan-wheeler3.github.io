@@ -1,3 +1,4 @@
+import { compare, lenses, profile, week, memory } from './studio.js?v=5';
 import { Chess } from './lib/chess.js';
 import { Engine } from './engine.js';
 import { Board } from './board.js';
@@ -160,13 +161,14 @@ function trainHome() {
   view.innerHTML = !state.games.length
     ? `<h1>Bring in your games</h1><p class="soft">Enter your Chess.com username and the coach takes it from there.</p><a class="btn main" href="#setup">Add games</a>`
     : `<h1>${f ? 'Today\'s session' : 'Let\'s find your habits'}</h1>
-    <p class="soft">${f ? 'Six positions from your own games, about 10 minutes.' : 'Analyze some games first. Twenty is enough to start.'}</p>
+    <p class="soft">${f ? 'Up to six positions from your own games, about 10 minutes.' : 'Analyze some games first. Twenty is enough to start.'}</p>
     ${f ? `<section class="card"><p class="small soft">${focus ? 'You picked' : 'Costing you the most'}</p><h2>${esc(title)}</h2>
       ${top ? `<p>${plural(top.count, 'time')} in ${plural(analyzed, 'game')}. ${esc(top.habit)}</p>` : ''}
       <button class="btn main" data-act="go" ${dueNow ? '' : 'disabled'}>${dueNow ? 'Start' : 'Nothing due until tomorrow'}</button>
       ${focus ? '<button class="link" data-act="unfocus">Back to the coach\'s pick</button>' : ''}</section>` : ''}
     ${jobCard()}
     ${state.attempts.length >= 6 ? `<section class="card"><h2>Where your thinking slips</h2><p>${worst ? `Most often at <b>${STEP[worst[0]].toLowerCase()}</b>: ${worst[1]} of your last ${Math.min(60, state.attempts.length)} positions.` : 'No misses lately.'} You solved ${solved}.</p></section>` : ''}`;
+  if (list.length) week(view, state, list, runSession);
   view.insertAdjacentHTML('beforeend', `<p class="version">v${esc(VERSION)}</p>`);
   view.onclick = (e) => {
     wireJob(e);
@@ -223,7 +225,7 @@ function exercise(m, n, total) {
         '<button class="btn" data-none>Nothing serious</button>');
       const board = new Board($('#board'), { orientation: color, onMove: (mv) => {
         ctx.threatGuess = mv;
-        ctx.threatOk = !f.threat || mv.to === f.threat.uci.slice(2, 4);
+        ctx.threatOk = !f.threat || mv.from + mv.to + (mv.promotion || '') === f.threat.uci;
         askCandidates();
       } });
       board.show(passed, { marks: last });
@@ -286,7 +288,7 @@ function exercise(m, n, total) {
     const reveal = (failed, pick, tested, good, saved) => {
       const ok = failed === 'none';
       const threatNote = f.threat
-        ? `The threat was <b>${esc(f.threat.move)}</b>${f.threat.mate ? ', leading to mate' : f.threat.winsMaterial ? ', winning material' : ''}. ${ctx.threatOk ? 'You saw it.' : 'You missed it.'}`
+        ? `The threat was <b>${esc(f.threat.move)}</b>${f.threat.mate ? ', leading to mate' : f.threat.winsMaterial ? ', winning material' : ', a possible positional threat'}. ${ctx.threatOk ? 'You saw it.' : 'You missed it.'}`
         : ctx.threatGuess ? `You worried about ${esc(ctx.threatGuess.san)}, but there was no serious threat here.` : 'You were right that nothing serious was coming.';
       const why = {
         none: `${esc(pick.move)} is ${pick.move === f.best.move ? 'the best move' : `good enough. Stockfish slightly prefers ${esc(f.best.move)}`}.`,
@@ -329,7 +331,7 @@ async function testMove(f, san) {
 async function askCoach(kind, facts, question) {
   let problems = [];
   for (let attempt = 0; attempt < 2; attempt++) {
-    const answer = await api('POST', 'coach', { kind, facts, question, problems });
+    const answer = await api('POST', 'coach', { kind, facts: facts.recentExamples ? { ...facts, recentExamples: facts.recentExamples.map(({ localId, ...rest }) => rest) } : facts, question, problems });
     problems = findProblems(answer, facts);
     if (!problems.length) return answer;
   }
@@ -368,6 +370,8 @@ const coachHtml = (x) => `<h2>What happened</h2><p>${esc(x.what)}</p><h2>Why</h2
 
 function momentDetail(el, m, { asked = [], pick = null, plan = '' } = {}) {
   const f = m.facts;
+  const history = memory(state, m);
+  const context = state.settings.useHistory ? { ...f, recentExamples: history } : f;
   const lines = [
     { name: pick === f.best.move ? `Your pick: ${pick} (best)` : `Best: ${f.best.move}`, fen: f.fen, san: f.best.line, tone: 'good', of: 'best', move: f.best.move },
     ...(f.played.move === f.best.move || (m.kind === 'control' && pick !== f.played.move) ? [] : [{ name: pick === f.played.move ? `Your pick: ${pick} (same as your game)` : `In your game: ${f.played.move}`, fen: f.fen, san: [f.played.move, ...f.played.replyLine], tone: m.kind === 'control' ? 'good' : 'bad', of: 'game', move: f.played.move }]),
@@ -398,6 +402,24 @@ function momentDetail(el, m, { asked = [], pick = null, plan = '' } = {}) {
   };
   paint();
 
+  if (history.length) {
+    const box = document.createElement('details');
+    box.className = 'card';
+    box.innerHTML = '<summary>Earlier games with this pattern · ' + history.length + '</summary>';
+    for (const h of history) {
+      const b = document.createElement('button');
+      b.className = 'btn';
+      b.textContent = h.date + ' · Move ' + h.moveNumber + ' · −' + h.loss + ' points';
+      b.onclick = async () => {
+        const old = await api('GET', 'moments/' + enc(h.localId));
+        if (box.isConnected) momentDetail(el, old);
+      };
+      box.append(b);
+    }
+    el.append(box);
+  }
+  lenses(board);
+  compare(el, f, asked, testMove);
   const coachEl = $('.coach', el);
   const full = { state: 'loading', error: '' };  // the explanation of the position as a whole
   const perMove = new Map();                     // the coach's words on single moves you tried
@@ -437,7 +459,7 @@ function momentDetail(el, m, { asked = [], pick = null, plan = '' } = {}) {
     if (m.explanation && !again) { full.state = 'ready'; return renderCoach(); }
     full.state = 'loading'; renderCoach();
     try {
-      m.explanation = await askCoach('explain', f);
+      m.explanation = await askCoach('explain', context);
       m.rating = null;
       await api('PUT', `moments/${enc(m.id)}/explanation`, { explanation: m.explanation });
       full.state = 'ready';
@@ -448,7 +470,7 @@ function momentDetail(el, m, { asked = [], pick = null, plan = '' } = {}) {
   const explainMove = async (l) => {
     perMove.set(l.move, { text: 'Thinking…' }); renderCoach();
     try {
-      const { answer } = await askCoach('ask', { ...f, asked }, `In training I looked at ${l.move}. What happens after it, why does it work or fail, and how could I have judged it at the board?`);
+      const { answer } = await askCoach('ask', { ...context, asked }, `In training I looked at ${l.move}. What happens after it, why does it work or fail, and how could I have judged it at the board?`);
       perMove.set(l.move, { text: answer });
     } catch (err) { perMove.set(l.move, { text: err.message, failed: true }); }
     renderCoach();
@@ -465,7 +487,7 @@ function momentDetail(el, m, { asked = [], pick = null, plan = '' } = {}) {
       const named = [...new Set((question.match(/\b(?:O-O(?:-O)?|[KQRBN]?[a-h]?[1-8]?x?[a-h][1-8](?:=[QRBN])?)/g) || []))]
         .map((s) => legal.find((l) => l.replace(/[+#]/g, '') === s)).filter(Boolean).slice(0, 2);
       for (const san of named) if (!asked.some((a) => a.move === san)) asked.push(await testMove(f, san));
-      const { answer } = await askCoach('ask', { ...f, asked }, question);
+      const { answer } = await askCoach('ask', { ...context, asked }, question);
       item.lastElementChild.textContent = answer;
     } catch (err) {
       const extra = asked.at(-1);
@@ -522,6 +544,7 @@ function insights() {
         <button class="link" data-theme="${h.theme}">Train this</button></li>`).join('') || '<li>Analyze some games first.</li>'}</ul>`;
   }
   view.innerHTML = `<h1>Insights</h1><div class="chips" role="tablist">${tabs.map(([k, n]) => `<button class="chip" role="tab" data-tab="${k}" aria-selected="${insightTab === k}">${n}</button>`).join('')}</div>${body}`;
+  profile(view, state);
   view.onclick = (e) => {
     const d = e.target.closest('[data-tab],[data-theme],[data-material],[data-level]')?.dataset;
     if (!d) return;
@@ -572,6 +595,7 @@ async function gameReview(id) {
     $('[data-go="-1"]').disabled = at === 0; $('[data-go="1"]').disabled = at === moves.length;
   };
   go(0);
+  lenses(board);
   view.onclick = (e) => {
     const b = e.target.closest('[data-go],[data-moment]');
     if (!b) return;
@@ -600,7 +624,7 @@ function setup() {
       <label for="names">Names you play under <span class="soft small">(comma separated)</span></label><input id="names" type="text" autocapitalize="none" value="${esc(c.aliases.join(', '))}">
       <label class="btn file" for="file" style="margin-top:12px">Choose PGN files</label><input id="file" class="sr" type="file" multiple>
       <label for="paste">Or paste games here</label><textarea id="paste" placeholder="[Event &quot;Live Chess&quot;]…">${esc(pasted.text)}</textarea><div class="row"><button class="btn" data-paste>Add pasted games</button></div></details></section>
-    <section class="card"><h2>AI coach</h2><p class="small soft">${state.ai.ready ? `On, using ${AI_MODEL}. ${c.aiDay === new Date().toDateString() ? c.aiCalls : 0} of 60 calls used today.` : 'Optional. Without it you still get the training and Stockfish\'s facts. It needs an OpenAI API key, which is billed separately from ChatGPT Plus.'}</p>
+    <section class="card"><h2>AI coach</h2><label><input type="checkbox" id="history" ${c.useHistory ? 'checked' : ''}> Include past patterns in AI answers</label><p class="small soft">Shares up to three earlier examples with OpenAI by date, theme, move number and evaluation loss. Applies to new answers.</p><p class="small soft">${state.ai.ready ? `On, using ${AI_MODEL}. ${c.aiDay === new Date().toDateString() ? c.aiCalls : 0} of 60 calls used today.` : 'Optional. Without it you still get the training and Stockfish\'s facts. It needs an OpenAI API key, which is billed separately from ChatGPT Plus.'}</p>
       ${state.ai.ready ? '<button class="btn" data-nokey>Remove the key</button>' : '<form id="ai"><label for="key">OpenAI API key</label><input id="key" type="password" autocomplete="off" required><p class="small soft" style="margin-top:8px">Saved only in this browser. Use a separate key with a low spending limit.</p><button class="btn">Turn on</button></form>'}</section>
     <section class="card"><h2>Backup</h2><p class="small soft">Your games and progress live only on this device. A backup moves them to another one. It doesn't include your AI key.</p>
       <div class="row"><button class="btn" data-backup>Save backup</button><label class="btn file" for="restore" style="margin:0">Restore</label><input id="restore" class="sr" type="file"></div></section>
@@ -620,6 +644,7 @@ function setup() {
     btn.disabled = false; btn.textContent = 'Get my games';
     if (state.games.length > before && location.hash === '#setup') location.hash = '#train';
   };
+  $('#history').onchange = async e => { await api('PUT', 'settings', { useHistory: e.target.checked }); await refresh(); };
   if ($('#ai')) $('#ai').onsubmit = async (e) => { e.preventDefault(); if (!aiKey.set($('#key').value.trim())) return toast('This browser won\'t save the key.'); await refresh(); setup(); toast('AI coach is on'); };
   if ($('[data-nokey]')) $('[data-nokey]').onclick = async () => { aiKey.set(''); await refresh(); setup(); };
   $('[data-backup]').onclick = async () => {
@@ -646,6 +671,8 @@ function setup() {
     toast('Reading your games…');
     for (const text of texts) {
       const r = await fromPgn(text, [c2.username, ...c2.aliases]);
+      if (r.games.length && r.detected && ![c2.username, ...c2.aliases].some(n => n.toLowerCase() === r.detected.toLowerCase()) &&
+          !confirm('Import these games as ' + r.detected + ' and remember this alias?')) continue;
       const wanted = r.games.filter((g) => !g.time_class || c2.timeClasses.includes(g.time_class));
       total += r.total; unknown += r.skipped; filtered += r.games.length - wanted.length; detected ||= r.detected;
       const fresh = wanted.filter((g) => !known.has(g.id));
@@ -671,3 +698,4 @@ function setup() {
 }
 
 start();
+

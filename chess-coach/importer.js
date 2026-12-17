@@ -4,7 +4,7 @@ const tag = (pgn, name) => pgn.match(new RegExp(`\\[${name} "([^"]*)"\\]`))?.[1]
 const same = (a, b) => (a || '').trim().toLowerCase() === (b || '').trim().toLowerCase();
 
 async function idFor(pgn, link) {
-  if (link) return link.replace(/^https?:\/\/(www\.)?/, '').replace(/[^\w.-]+/g, '_');
+  if (/^https?:\/\/(www\.)?chess\.com\/game\/(live|daily)\/\d+\/?$/i.test(link)) return link.replace(/^https?:\/\/(www\.)?/, '').replace(/[^\w.-]+/g, '_');
   const moves = pgn.replace(/\[[^\]]*\]\s*/g, '').replace(/\{[^}]*\}/g, '').replace(/\s+/g, ' ');
   const raw = [tag(pgn, 'White'), tag(pgn, 'Black'), tag(pgn, 'Date'), moves].join('|');
   const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(raw));
@@ -29,6 +29,7 @@ function speed(pgn) {
 async function normalize(pgn, names, source, extra = {}) {
   const white = tag(pgn, 'White'), black = tag(pgn, 'Black'), score = tag(pgn, 'Result');
   const color = names.some((n) => same(n, white)) ? 'w' : names.some((n) => same(n, black)) ? 'b' : null;
+  if (names.some(n => same(n, white)) && names.some(n => same(n, black))) return null;
   if (!color || !['1-0', '0-1', '1/2-1/2'].includes(score)) return null;
   const variant = tag(pgn, 'Variant');
   if ((variant && !/^standard$/i.test(variant)) || tag(pgn, 'SetUp') === '1') return null;
@@ -90,11 +91,12 @@ export async function fromPgn(text, names) {
   const players = chunks.flatMap((c) => [tag(c, 'White'), tag(c, 'Black')]);
   if (!players.some((p) => who.some((n) => same(n, p)))) {
     // Nobody we know: whoever appears in most of the games is you.
-    const count = {};
+    const count = Object.create(null);
     for (const p of players) if (p) count[p] = (count[p] || 0) + 1;
     const [name, n] = Object.entries(count).sort((a, b) => b[1] - a[1])[0] || [];
-    who = name && n >= 2 && n > chunks.length / 2 ? [name] : [];
+    who = name && Object.values(count).filter(v => v === n).length === 1 && n >= 2 && n > chunks.length / 2 ? [name] : [];
   }
   const games = (await Promise.all(chunks.map((c) => normalize(c, who, 'pgn')))).filter(Boolean);
   return { games, skipped: chunks.length - games.length, total: chunks.length, detected: who[0] || null };
 }
+

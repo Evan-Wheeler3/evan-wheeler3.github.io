@@ -26,10 +26,16 @@ export class Board {
     const piece = this.chess.get(sq);
     if (piece?.color === this.chess.turn()) this.picked = this.picked === sq ? null : sq;
     else if (this.picked) {
-      const move = this.chess.moves({ square: this.picked, verbose: true }).find((m) => m.to === sq && (!m.promotion || m.promotion === 'q'));
+      const options = this.chess.moves({ square: this.picked, verbose: true }).filter(m => m.to === sq);
+      let move = options[0];
+      if (options.length > 1) {
+        const choice = prompt('Promote to Q (queen), R (rook), B (bishop) or N (knight)', 'Q');
+        move = options.find(m => m.promotion === choice?.trim().toLowerCase());
+        if (!move) return;
+      }
       this.picked = null;
       this.draw();
-      if (move) this.onMove({ from: move.from, to: move.to, san: move.san });
+      if (move) this.onMove({ from: move.from, to: move.to, promotion: move.promotion, san: move.san });
       return;
     }
     this.draw();
@@ -56,6 +62,8 @@ export class Board {
     }).join('');
     const focused = this.el.contains(document.activeElement) ? document.activeElement.dataset.square : null;
     this.el.innerHTML = `<div class="squares">${html}</div><svg class="arrows" viewBox="0 0 8 8" aria-hidden="true">${arrows}</svg>`;
+    this.onDraw?.();
     if (focused) this.el.querySelector(`[data-square="${focused}"]`)?.focus({ preventScroll: true });
   }
 }
+

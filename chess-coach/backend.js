@@ -189,6 +189,7 @@ export async function api(method, path, body = {}) {
 
 const RULES = `You are a patient chess coach talking to one club player about a position from their own game.
 
+If recentExamples is present, cite relevant earlier mistakes by date and move number. They share the current theme. Do not infer moves or causes from these records.
 Stockfish and a rules library have already worked out the facts. They are in FACTS and they are the only source of truth.
 - Only write moves that appear in FACTS (lines, alternatives, threat, the move played). Never invent a move or a variation.
 - Only say a piece stands on a square if FACTS shows it there, or a line in FACTS puts it there.
@@ -237,3 +238,4 @@ async function coach({ kind, facts, question, problems }) {
   const out = kind === 'ask' ? { answer: text('answer') } : { what: text('what'), why: text('why'), cue: text('cue'), steps: (Array.isArray(x?.steps) ? x.steps : []).filter((s) => typeof s === 'string').slice(0, 4), plan: text('plan'), rule: text('rule') };
   return (kind === 'ask' ? out.answer : out.what && out.why) ? out : fail('The coach\'s answer came back incomplete. Try again.');
 }
+
