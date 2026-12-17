@@ -1,12 +1,12 @@
-import { report, transfer, breakdown } from './journey.js?v=6';
-import { compare, lenses, profile, week, memory } from './studio.js?v=6';
+import { report, transfer, breakdown } from './journey.js?v=7';
+import { compare, lenses, profile, week, memory } from './studio.js?v=7';
 import { Chess } from './lib/chess.js';
 import { Engine } from './engine.js';
 import { Board } from './board.js';
 import { analyzeGame, passTurn, swing, toSan, THEMES } from './analyze.js';
 import { fromChessCom, fromPgn } from './importer.js';
 import { open, api, backup, restore, aiKey, AI_MODEL } from './backend.js';
-import { habits, endgameTable, openingTable, session } from './insights.js';
+import { habits, endgameTable, openingTable, session, library } from './insights.js';
 import { findProblems } from './verify.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -50,7 +50,7 @@ function render() {
   const name = location.hash.slice(1);
   document.documentElement.dataset.theme = state.settings.theme || 'auto';
   const screen = screens[name] || home;
-  for (const a of document.querySelectorAll('#tabs a')) {
+  for (const a of document.querySelectorAll('#tabs a, .mast a')) {
     const on = a.hash === `#${name === 'game' ? 'games' : name}`;
     on ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current');
   }
@@ -148,6 +148,11 @@ const TIP = {
 };
 const STEP = { threat: 'Spotting the threat', search: 'Finding the candidate move', choice: 'Choosing between candidates' };
 
+function sessionSize() {
+  const {lengthMode = '6', customLength = 10} = state.settings;
+  return lengthMode === 'all' ? Infinity : lengthMode === 'custom' ? customLength : Number(lengthMode);
+}
+
 function trainHome() {
   const list = habits(state.games, state.moments);
   const analyzed = state.games.filter((g) => g.analyzed_at).length;
@@ -155,7 +160,8 @@ function trainHome() {
   const next = list.find(h=>dueThemes.has(h.theme)) || list[0];
   const f = focus || (next && { theme: next.theme });
   const title = f?.theme ? THEMES[f.theme].name : f?.material ? `${f.material} positions` : '';
-  const dueNow = state.moments.filter((m) => m.due_at <= Date.now()).length;
+  const {fresh,review,mastered,ready} = library(state.moments);
+
   const top = f?.theme && list.find((h) => h.theme === f.theme);
   const fails = {};
   for (const a of state.attempts.slice(0, 60)) if (a.failed_step !== 'none') fails[a.failed_step] = (fails[a.failed_step] || 0) + 1;
@@ -164,25 +170,65 @@ function trainHome() {
 
   view.innerHTML = !state.games.length
     ? `<h1>Bring in your games</h1><p class="soft">Enter your Chess.com username and the coach takes it from there.</p><a class="btn main" href="#setup">Add games</a>`
-    : `<h1>${f ? 'Today\'s session' : 'Let\'s find your habits'}</h1>
-    <p class="soft">${f ? 'Up to six positions from your own games, about 10 minutes.' : 'Analyze some games first. Twenty is enough to start.'}</p>
-    ${f ? `<section class="card"><p class="small soft">${focus ? 'You picked' : 'Practice focus'}</p><h2>${esc(title)}</h2>
-      ${top ? `<p>${plural(top.count, 'time')} in ${plural(analyzed, 'game')}. ${esc(top.habit)}</p>` : ''}
-      <button class="btn main" data-act="go" ${dueNow ? '' : 'disabled'}>${dueNow ? 'Start' : 'No positions due'}</button>
-      ${focus ? '<button class="link" data-act="unfocus">Back to the coach\'s pick</button>' : ''}</section>` : ''}
+    : `<h1>Training library</h1>
+    <p class="soft">${analyzed} of ${state.games.length} games analyzed · ${plural(state.moments.length,'position')}</p>
+    <section class="card library">
+      <div class="scores"><div><b>${fresh}</b>New</div><div><b>${review}</b>Due again</div><div><b>${mastered}</b>Mastered</div></div>
+      <label for="length">Session length</label>
+      <select id="length">
+        <option value="6">Quick · 6</option><option value="12">Standard · 12</option>
+        <option value="25">Deep practice · 25</option><option value="all">Unlimited · all ready</option>
+        <option value="custom">Custom</option>
+      </select>
+      <label id="customWrap" hidden>Number of positions<input id="custom" type="number" min="1" step="1" inputmode="numeric" required></label>
+      <p id="availability" class="soft small" aria-live="polite"></p>
+      <button class="btn main" data-act="go"></button>
+      <details><summary>How the counts work</summary>New positions have never been attempted. Due again means a scheduled review is ready. Mastered means three correct attempts in a row and can overlap with due positions. Future reviews stay on schedule.</details>
+    </section>
+    ${f ? `<section class="card"><span class="eyebrow">${focus?'Your focus':'Practice focus'}</span><h2>${esc(title)}</h2>
+      ${top ? `<p>${esc(top.habit)}</p>` : ''}
+      ${focus ? '<button class="link" data-act="unfocus">Reset focus</button>' : ''}</section>` : ''}
     ${jobCard()}
-    ${state.attempts.length >= 6 ? `<section class="card"><h2>Where your thinking slips</h2><p>${worst ? `Most often at <b>${STEP[worst[0]].toLowerCase()}</b>: ${worst[1]} of your last ${Math.min(60, state.attempts.length)} positions.` : 'No misses lately.'} You solved ${solved}.</p></section>` : ''}`;
-  if (list.length) week(view, state, list, runSession);
+    <div id="weekly"></div>
+    ${state.attempts.length >= 6 ? `<section class="card"><h2>Where your thinking slips</h2><p>${worst ? `Most often at <b>${STEP[worst[0]].toLowerCase()}</b> · ${worst[1]} of your last ${Math.min(60, state.attempts.length)} positions.` : 'No misses lately.'} You solved ${solved}.</p></section>` : ''}`;
+  if ($('#length')) {
+    const length = $('#length'), custom = $('#custom'), start = $('[data-act=go]');
+    length.value = state.settings.lengthMode || '6';
+    custom.value = state.settings.customLength || 10;
+    const update = (save = false) => {
+      $('#customWrap').hidden = length.value !== 'custom';
+      const valid = $('#customWrap').hidden || (custom.checkValidity() && Number.isSafeInteger(custom.valueAsNumber));
+      start.disabled = !ready || !valid;
+      if (!valid) {
+        $('#availability').textContent = 'Enter a whole number of at least 1.';
+        start.textContent = 'Start training';
+        return;
+      }
+      if (save) {
+        const change = {lengthMode:length.value, customLength:custom.valueAsNumber || 10};
+        Object.assign(state.settings, change);
+        api('PUT','settings',change).catch(err=>toast(err.message));
+      }
+      const n = Math.min(sessionSize(),ready);
+      $('#availability').textContent = ready ? n+' of '+ready+' ready now' : 'No new or due positions right now.';
+      start.textContent = ready ? 'Start · '+plural(n,'position') : 'Nothing due';
+      $('#weekly').replaceChildren();
+      if (list.length) week($('#weekly'), state, list, runSession, sessionSize());
+    };
+    length.onchange = custom.oninput = () => update(true);
+    update();
+  }
   view.insertAdjacentHTML('beforeend', `<p class="version">v${esc(VERSION)}</p>`);
   view.onclick = (e) => {
     wireJob(e);
     const act = e.target.closest('[data-act]')?.dataset.act;
     if (act === 'unfocus') { focus = null; trainHome(); }
-    if (act === 'go') runSession(session(state.moments, f));
+    if (act === 'go') runSession(session(state.moments, f, sessionSize()), f);
   };
 }
 
-async function runSession(ids) {
+async function runSession(ids, target = null) {
+  view.onclick = null;
   const results = [];
   const route = location.hash;
   for (let i = 0; i < ids.length; i++) {
@@ -195,12 +241,15 @@ async function runSession(ids) {
     results.push(r);
   }
   await refresh().catch(() => {});
+  const more = session(state.moments, target, sessionSize());
   const ok = results.filter((r) => r === 'none').length;
   const missed = [...new Set(results.filter((r) => r !== 'none'))];
   view.innerHTML = `<h1>${ok} of ${results.length} solved</h1>
     <p>${missed.length ? `You slipped at ${missed.map((s) => STEP[s].toLowerCase()).join(' and ')}. Those positions come back tomorrow.` : 'Every step held up. These come back at longer gaps.'}</p>
     <p class="soft">In your next game, try just one thing: ${TIP[['threat', 'search', 'choice'].sort((a, b) => results.filter((r) => r === b).length - results.filter((r) => r === a).length)[0]]}</p>
-    <a class="btn main" href="#train" data-home>Done</a>`;
+    ${more.length ? `<button class="btn main" id="continue">Continue training · ${more.length}</button>` : '<p>All caught up for now.</p>'}
+    <a class="btn" href="#train" data-home>Back to training</a>`;
+  if (more.length) $('#continue').onclick = () => runSession(more,target);
   view.onclick = (e) => { if (e.target.closest('[data-home]')) { e.preventDefault(); location.hash === '#train' ? render() : (location.hash = '#train'); } };
   window.scrollTo(0, 0);
 }
@@ -304,14 +353,14 @@ function exercise(m, n, total) {
         choice: `You had a good move on your list (${esc(tested.filter(good).map((t) => t.move).join(', '))}) and passed it over for ${esc(pick.move)}.`,
         search: `${esc(f.best.move)} never made your list, so you couldn't have chosen it.`,
       }[failed];
-      view.innerHTML = `<div class="busy"><div class="verdict ${ok ? 'ok' : ''}"><h2>${ok ? 'You found it' : `Slipped at: ${STEP[failed].toLowerCase()}`}</h2><p>${why}</p>${passed ? `<p class="small">${threatNote}</p>` : ''}</div>
+      view.innerHTML = `<div class="busy"><div id="summary"><div class="verdict ${ok ? 'ok' : ''}"><h2>${ok ? 'You found it' : `${{search:'Look for another candidate',threat:'Check their threat',choice:'Compare your candidates'}[failed]}`}</h2><p>${why}</p>${passed ? `<p class="small">${threatNote}</p>` : ''}</div>
         ${m.kind === 'control' ? `<p class="small soft">There was no trick in this one. In your game you played ${esc(f.played.move)}, and it was fine.</p>` : `<p class="small soft">In your game you played ${esc(f.played.move)}.</p>`}
         <section class="card recap"><h2>Your move · ${esc(pick.move)}</h2>
-        <p>${esc(moveStory(f,pick,'').why || 'Your move holds the position.')}</p>
+        <details><summary>Why this move ${ok?'works':'falls short'}</summary><p>${esc(moveStory(f,pick,'').why || 'Your move holds the position.')}</p></details>
         <p><strong>Best line</strong> ${esc(f.best.line.slice(0,4).join(' '))}</p>
         <p class="rule">${esc(THEMES[m.theme].habit || 'Check their strongest reply before you commit.')}</p>
-        <button class="btn" id="retry">Try again without changing your score</button><div id="retryBoard"></div><p role="status" id="feedback"></p></section>
-        <button class="btn main" data-next>${n < total ? 'Next position' : 'Finish'}</button><p class="small soft" style="margin-top:10px">Back in ${plural(saved.days, 'day')}.</p><div id="detail"></div></div>`;
+        <button class="btn" id="retry">Retry · score unchanged</button><div id="retryBoard"></div><p role="status" id="feedback"></p></section>
+        </div><div id="detail"></div><button class="btn main" data-next>${n < total ? 'Next position' : 'Finish'}</button><p class="small soft" style="margin-top:10px">Back in ${plural(saved.days, 'day')}.</p></div>`;
       window.scrollTo(0, 0);
       $('#retry').onclick = e => {
         e.target.disabled = true;
@@ -388,7 +437,7 @@ function moveStory(f, t, intro) {
   if (f.threat && reply === f.threat.move && !fine) why.push('That\'s the threat you needed to deal with first.');
   if (!isBest && !fine) {
     const b = f.best;
-    why.push(`${b.move} was better${b.mateIn ? `, with checkmate in ${b.mateIn}` : b.materialChange > 0 && b.materialChange > t.materialChange ? `, coming out about ${pts(b.materialChange)} ahead` : b.materialChange === 0 && t.materialChange < 0 ? ', because it keeps the material level' : `, keeping you at ${f.winChanceBefore}`}.`);
+    why.push(`${b.move} was better${b.mateIn ? `, with checkmate in ${b.mateIn}` : b.materialChange > 0 && b.materialChange > t.materialChange ? `, coming out about ${pts(b.materialChange)} ahead` : b.materialChange === 0 && t.materialChange < 0 ? ', because it keeps the material level' : `, keeping your estimated win chance at ${f.winChanceBefore}%`}.`);
   }
   return { what, why: why.join(' ') };
 }
@@ -397,6 +446,37 @@ const coachHtml = (x) => `<h2>What happened</h2><p>${esc(x.what)}</p><h2>Why</h2
   ${x.cue ? `<h2>What should have caught your eye</h2><p>${esc(x.cue)}</p>` : ''}
   ${x.steps?.length ? `<h2>How to find it at the board</h2><ol>${x.steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol>` : ''}
   ${x.plan ? `<h2>What to aim for next</h2><p>${esc(x.plan)}</p>` : ''}${x.rule ? `<p class="rule">${esc(x.rule)}</p>` : ''}`;
+
+// Keep the board and its listeners mounted while switching between views.
+function panels(host, label, groups) {
+  const bar = document.createElement('div');
+  bar.className = 'switcher';
+  bar.setAttribute('role','group');
+  bar.setAttribute('aria-label',label);
+  const tabs = groups.map(([title, nodes]) => {
+    const button = document.createElement('button');
+    button.textContent = title;
+    bar.append(button);
+    const pane = document.createElement('section');
+    pane.setAttribute('aria-label',title);
+    pane.append(...nodes);
+    host.append(pane);
+    button.onclick = () => select(title);
+    return {title, button, pane};
+  });
+  function select(name) {
+    for (const {title,button,pane} of tabs) {
+      const active = name === title;
+      button.setAttribute('aria-pressed', active);
+      pane.hidden = !active;
+      const lab = pane.querySelector('.lab');
+      if (lab) lab.open = active;
+    }
+  }
+  host.prepend(bar);
+  select(groups[0][0]);
+  return select;
+}
 
 function momentDetail(el, m, { asked = [], pick = null, plan = '' } = {}) {
   const f = m.facts;
@@ -442,7 +522,15 @@ function momentDetail(el, m, { asked = [], pick = null, plan = '' } = {}) {
       b.textContent = h.date + ' · Move ' + h.moveNumber + ' · −' + h.loss + ' points';
       b.onclick = async () => {
         const old = await api('GET', 'moments/' + enc(h.localId));
-        if (box.isConnected) momentDetail(el, old);
+        if (!box.isConnected) return;
+        const back = document.createElement('button');
+        back.className = 'link';
+        back.textContent = '← Current position';
+        const past = document.createElement('div');
+        el.before(back,past);
+        el.hidden = true;
+        back.onclick = () => { back.remove(); past.remove(); el.hidden = false; };
+        momentDetail(past, old);
       };
       box.append(b);
     }
@@ -538,21 +626,29 @@ function momentDetail(el, m, { asked = [], pick = null, plan = '' } = {}) {
     }
   };
   $('form', el).onsubmit = (e) => { e.preventDefault(); const q = $('#q', el); const text = q.value.trim(); if (text) { q.value = ''; ask(text); } };
+  const lab = $('.lab',el);
+  const nodes = [...el.children];
+  const summary = el.id === 'detail' && pick ? $('#summary') : null;
+  const groups = summary ? [['Result',[summary]]] : [];
+  groups.push(['Moves',nodes.slice(0,nodes.indexOf(lab))],['Compare',[lab]],['Coach',nodes.slice(nodes.indexOf(lab)+1)]);
+  panels(el,'Position review',groups);
   loadCoach();
   if (plan && state.ai.ready) ask(`${plan}\nWas my reasoning sound? Say which part held up and which part didn't.`, 'Your idea');
 }
 
 // ---------- Insights ----------
 
-let insightTab = 'habits';
+let insightTab = 'dna';
 let levelOnly = true;
 function insights() {
   const analyzed = state.games.filter((g) => g.analyzed_at);
-  const tabs = [['habits', 'Habits'], ['endgames', 'Endgames'], ['openings', 'Openings']];
+  const tabs = [['dna','Profile'],['time','Speed'],['habits', 'Habits'], ['endgames', 'Endgames'], ['openings', 'Openings']];
   const record = (r) => `<span class="small soft num">${r.win} won, ${r.draw} drawn, ${r.loss} lost</span>`;
   const range = (r) => `<div class="bar" role="img" aria-label="Score ${r.range.score}%, likely between ${r.range.low} and ${r.range.high}"><span style="left:${r.range.low}%;width:${r.range.high - r.range.low}%"></span><b style="left:${r.range.score}%"></b></div>`;
   let body;
-  if (insightTab === 'openings') {
+  if (insightTab === 'dna') body = analyzed.length ? '' : '<p>Analyze a game to unlock your profile.</p>';
+  else if (insightTab === 'time') body = state.games.length ? breakdown(state.games,esc) : '<p>Import games to compare time controls.</p>';
+  else if (insightTab === 'openings') {
     const rows = openingTable(state.games);
     body = `<p class="soft">Your score in each opening you've played at least three times. The bar shows where your real score probably sits, so a wide bar means too few games to tell.</p>
       <ul class="list">${rows.map((r) => `<li style="padding:12px 0"><b>${esc(r.name)}</b> <span class="small soft">as ${r.color === 'w' ? 'white' : 'black'}</span><br>${record(r)}${range(r)}</li>`).join('') || '<li>Not enough games yet.</li>'}</ul>`;
@@ -574,8 +670,7 @@ function insights() {
         <button class="link" data-theme="${h.theme}">Train this</button></li>`).join('') || '<li>Analyze some games first.</li>'}</ul>`;
   }
   view.innerHTML = `<h1>Insights</h1><div class="chips" role="tablist">${tabs.map(([k, n]) => `<button class="chip" role="tab" data-tab="${k}" aria-selected="${insightTab === k}">${n}</button>`).join('')}</div>${body}`;
-  profile(view, state, showExample);
-  if(state.games.length) view.insertAdjacentHTML('beforeend',breakdown(state.games,esc));
+  if (insightTab === 'dna') profile(view, state, showExample);
   view.onclick = (e) => {
     const d = e.target.closest('[data-tab],button[data-theme],[data-material],[data-level]')?.dataset;
     if (!d) return;
@@ -612,10 +707,12 @@ async function gameReview(id) {
   const pts = graph.map((w, i) => `${(i / Math.max(1, graph.length - 1)) * 300},${100 - w}`).join(' ');
   view.innerHTML = `<div class="busy"><a class="link" href="#games">All games</a><h1>${esc(g.white)} v ${esc(g.black)}</h1>
     <p class="soft">${esc(g.opening || '')}${/^https:\/\//.test(g.url || '') ? ` <a href="${esc(g.url)}" target="_blank" rel="noopener">Open original</a>` : ''}</p>
-    <div id="board"></div><div class="lineplay"><button class="btn" data-go="-1" aria-label="Back one move">‹</button><p class="num" style="text-align:center"></p><button class="btn" data-go="1" aria-label="Forward one move">›</button></div>
-    ${graph.length ? `<p class="small soft" style="margin:14px 0 4px">Your win chance through the game</p><svg class="graph" viewBox="0 0 300 100" preserveAspectRatio="none" role="img" aria-label="Win chance graph"><line x1="0" x2="300" y1="50" y2="50" stroke="var(--line)" stroke-width="1" vector-effect="non-scaling-stroke"/><polyline points="${pts}" fill="none" stroke="var(--ink)" stroke-width="2" vector-effect="non-scaling-stroke"/>${mistakes.map((m) => `<line x1="${(m.ply / (graph.length - 1)) * 300}" x2="${(m.ply / (graph.length - 1)) * 300}" y1="0" y2="100" stroke="var(--flag)" stroke-width="2" vector-effect="non-scaling-stroke"/>`).join('')}</svg>` : ''}
+    <div id="gameViews"><div id="replay"><div id="board"></div><div class="lineplay"><button class="btn" data-go="-1" aria-label="Back one move">‹</button><p class="num" style="text-align:center"></p><button class="btn" data-go="1" aria-label="Forward one move">›</button></div>
+    </div><div id="turns">${graph.length ? `<p class="small soft" style="margin:14px 0 4px">Your win chance through the game</p><svg class="graph" viewBox="0 0 300 100" preserveAspectRatio="none" role="img" aria-label="Win chance graph"><line x1="0" x2="300" y1="50" y2="50" stroke="var(--line)" stroke-width="1" vector-effect="non-scaling-stroke"/><polyline points="${pts}" fill="none" stroke="var(--ink)" stroke-width="2" vector-effect="non-scaling-stroke"/>${mistakes.map((m) => `<line x1="${(m.ply / (graph.length - 1)) * 300}" x2="${(m.ply / (graph.length - 1)) * 300}" y1="0" y2="100" stroke="var(--flag)" stroke-width="2" vector-effect="non-scaling-stroke"/>`).join('')}</svg>` : ''}
     <h2 style="margin-top:20px">${g.analyzed_at ? (mistakes.length ? 'Turning points' : 'No big mistakes in this one') : 'Not analyzed yet'}</h2>
-    <ul class="list">${mistakes.map((m) => `<li><button class="item" data-moment="${esc(m.id)}"><span class="tag num">${m.facts.moveNumber}${m.facts.you === 'white' ? '.' : '…'} ${esc(m.facts.played.move)}</span><span class="grow">${esc(THEMES[m.theme].name)}</span><span class="small soft num">−${Math.round(m.win_loss)}</span></button></li>`).join('')}</ul><div id="detail"></div></div>`;
+    <ul class="list">${mistakes.map((m) => `<li><button class="item" data-moment="${esc(m.id)}"><span class="tag num">${m.facts.moveNumber}${m.facts.you === 'white' ? '.' : '…'} ${esc(m.facts.played.move)}</span><span class="grow">${esc(THEMES[m.theme].name)}</span><span class="small soft num">−${Math.round(m.win_loss)}</span></button></li>`).join('')}</ul></div></div></div>
+    <section id="position" class="busy" hidden><button class="link" id="backTurns">← Turning points</button>
+      <strong id="turnTitle"></strong><div id="detail"></div></section>`;
   const board = new Board($('#board'), { orientation: g.color });
   let at = 0;
   const go = (n) => {
@@ -627,14 +724,26 @@ async function gameReview(id) {
   };
   go(0);
   lenses(board);
+  const game = $('#gameViews').parentElement;
+  const position = $('#position');
+  panels($('#gameViews'),'Game review',[['Replay',[$('#replay')]],['Turning points',[$('#turns')]]]);
+  $('#backTurns').onclick = () => {
+    position.hidden = true;
+    $('#detail').replaceChildren();
+    game.hidden = false;
+    window.scrollTo(0,0);
+  };
   view.onclick = (e) => {
     const b = e.target.closest('[data-go],[data-moment]');
     if (!b) return;
     if (b.dataset.go) return go(at + Number(b.dataset.go));
     const m = g.moments.find((x) => x.id === b.dataset.moment);
     go(m.ply);
+    game.hidden = true;
+    position.hidden = false;
+    $('#turnTitle').textContent = 'Move '+m.facts.moveNumber+' · '+m.facts.played.move;
     momentDetail($('#detail'), m);
-    $('#detail').scrollIntoView({ block: 'start' });
+    window.scrollTo(0,0);
   };
 }
 
@@ -743,7 +852,7 @@ function home() {
   const due = state.moments.filter(m=>m.due_at<=Date.now());
   const dueThemes = new Set(due.map(m=>m.theme));
   const topic = list.find(h=>dueThemes.has(h.theme));
-  const ids = session(due, topic);
+  const ids = session(due, topic, sessionSize());
   const count = state.games.filter(g=>g.analyzed_at).length;
   const title = topic?.name || (ids.length?'Mixed practice':count?'Caught up for today':'Find your first lesson');
   const hint = topic?.habit || (ids.length?'Practice finding the strongest reply.':count?'Review your games or explore your recent patterns.':'Import and analyze games to turn your mistakes into exercises.');
@@ -754,7 +863,7 @@ function home() {
     ${list.length?`<section class="card"><h2>Top practice priority</h2><p>${esc(list[0].name)} · ${list[0].games} of ${count} analyzed games</p><a href="#coach">See the plan →</a></section>`:''}`;
   view.onclick = e=>{
     wireJob(e);
-    if(e.target.id==='begin') runSession(ids);
+    if(e.target.id==='begin') runSession(ids,topic);
     if(e.target.dataset.day) {
       const d=new Date(+e.target.dataset.day);
       const matches=state.attempts.filter(a=>new Date(a.at).toDateString()===d.toDateString());

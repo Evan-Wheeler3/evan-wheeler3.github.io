@@ -55,7 +55,7 @@ export function openingTable(games) {
 
 const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 
-// Six positions: about half on the focus, some other mistakes, and at least one you got right,
+// About half on the focus, some other mistakes, and at least one you got right,
 // so you can't assume there's always a trick to find.
 export function session(moments, focus, size = 6) {
   const now = Date.now();
@@ -66,8 +66,16 @@ export function session(moments, focus, size = 6) {
   const focused = mistakes.filter(isFocus).sort(rank);
   const rest = mistakes.filter((m) => !isFocus(m)).sort(rank);
   const controls = shuffle(due.filter((m) => m.kind === 'control'));
-  const pick = [...focused.splice(0, 3), ...controls.splice(0, 1), ...rest.splice(0, 2)];
-  for (const pool of [focused, rest, controls]) while (pick.length < size && pool.length) pick.push(pool.shift());
-  return shuffle(pick.slice(0, size)).map((m) => m.id);
+  const limit = Math.min(size, due.length);
+  const pick = focused.splice(0, Math.ceil(limit / 2));
+  if (limit > 1) pick.push(...controls.splice(0, Math.round(limit / 6) || 1));
+  for (const pool of [rest, focused, controls]) pick.push(...pool.slice(0, limit - pick.length));
+  return shuffle(pick).map(m => m.id);
 }
 
+export function library(moments, now = Date.now()) {
+  const fresh = moments.filter(m => !m.due_at).length;
+  const review = moments.filter(m => m.due_at > 0 && m.due_at <= now).length;
+  const mastered = moments.filter(m => m.streak >= 3).length;
+  return { fresh, review, mastered, ready: fresh + review };
+}

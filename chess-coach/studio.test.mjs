@@ -50,3 +50,16 @@ test('before and after reports require games on both sides',()=>{
   state.games.push({played_at:3,analyzed_at:4,moments:[]});
   assert.match(transfer(state,'plan'),/appeared in 0 of 1/);
 });
+
+import {library,session} from './insights.js';
+test('session sizes respect due dates and never repeat positions',()=>{
+  const pool=Array.from({length:42},(_,id)=>({id,kind:id%6?'mistake':'control',theme:id%2?'plan':'opening',due_at:id<40?0:Date.now()+86400000,streak:0}));
+  for(const size of [1,6,12,25,31,Infinity]) {
+    const ids=session(pool,{theme:'plan'},size);
+    assert.equal(new Set(ids).size,Math.min(size,40));
+    assert.ok(ids.every(id=>id<40));
+  }
+});
+test('mastery overlaps scheduled review but never inflates available counts',()=>{
+  assert.deepEqual(library([{due_at:0},{due_at:10,streak:3},{due_at:12,streak:4}],10),{fresh:1,review:1,mastered:2,ready:2});
+});

@@ -17,7 +17,7 @@ export function memory(state, m) {
     }));
 }
 
-export function week(view, state, habits, start) {
+export function week(view, state, habits, start, size = 6) {
   const now = new Date();
   const day = (now.getDay()+6)%7;
   const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate()-day);
@@ -35,7 +35,7 @@ export function week(view, state, habits, start) {
     btn.className = 'practice';
     const pool = topic === 'review' ? due.filter(m=>m.due_at && !m.streak) :
       topic === 'transfer' ? due.filter(m=>!m.due_at && m.theme !== topics[0]) : due;
-    const ids = session(pool, THEMES[topic] ? {theme:topic} : null);
+    const ids = session(pool, THEMES[topic] ? {theme:topic} : null, size);
     btn.disabled = !ids.length;
     btn.textContent = (i===day?'Today':'Mon Tue Wed Thu Fri Sat Sun'.split(' ')[i]) + ' · ' +
       (labels[topic] || THEMES[topic].name) + ' · ' + ids.length;
@@ -127,7 +127,7 @@ export function profile(view,state,showExample) {
     }
     box.querySelector('.signals').append(row);
   });
-  view.insertBefore(box, view.querySelector('[role=tablist]'));
+  view.append(box);
 }
 
 const values = {p:1,n:3,b:3,r:5,q:9,k:100};
@@ -188,7 +188,8 @@ export function lenses(board) {
   };
   const box=document.createElement('div');
   box.innerHTML='<label>Board overlay <select>'+Object.keys(notes).map(n=>'<option>'+n+'</option>').join('')+'</select></label><p class="small soft"></p>';
-  board.el.after(box);
+  const controls=board.el.nextElementSibling;
+  (controls?.classList.contains('lineplay') ? controls : board.el).after(box);
   const select=box.querySelector('select');
   board.onDraw=()=>{
     if (select.value==='Off') return;

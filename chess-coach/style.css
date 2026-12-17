@@ -105,7 +105,7 @@ fieldset { border: 0; padding: 0; margin: 0 0 12px; } legend { font-weight: 600;
 .file { margin: 0; } label.btn.main { color: var(--on-navy); }
 .sr { position: absolute; width: 1px; height: 1px; opacity: 0; } .sr:focus-visible { outline: none; } label:has(+ .sr:focus-visible) { outline: 3px solid var(--flag); outline-offset: 2px; }
 details { margin-top: 14px; } summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; color: var(--navy); font-weight: 600; }
-.version { position: fixed; left: 10px; bottom: calc(60px + env(safe-area-inset-bottom)); margin: 0; padding: 1px 6px; border-radius: 6px; background: var(--bg); color: var(--soft); font-size: .75rem; pointer-events: none; }
+.version { position: static; left: 10px; bottom: calc(60px + env(safe-area-inset-bottom)); margin: 0; padding: 1px 6px; border-radius: 6px; background: var(--bg); color: var(--soft); font-size: .75rem; pointer-events: none; }
 
 h1 {font-family:Georgia,serif; letter-spacing:-.035em; font-size:2.1rem}
 .card {box-shadow:0 6px 22px #102e3010;border-radius:18px}
@@ -169,3 +169,43 @@ select {font:inherit;padding:9px 12px;border:1px solid var(--line);border-radius
 .dna svg polyline[stroke] {stroke-width:2}
 .dna svg g[stroke="#969da6"] polyline {stroke-dasharray:4 3}
 .signals progress {display:none}
+
+/* Navigation and compact review views */
+.mast a[aria-current=page]:not(:first-child){text-decoration:underline;text-underline-offset:6px}
+.mast a:first-child {margin-right:auto}
+.mast a:not(:first-child){margin-left:18px;font-size:.96rem}
+#tabs a {display:grid;justify-items:center;align-content:center;gap:3px;min-height:68px;padding:7px 2px;font-size:.88rem;max-width:180px}
+#tabs svg {width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round}
+main {padding-bottom:calc(104px + env(safe-area-inset-bottom))}
+.library .scores {margin-top:0}
+.library select,.library input {display:block;width:100%;min-height:48px;margin:6px 0 12px}
+#availability {margin-bottom:10px}
+#continue {margin-bottom:10px}
+.switcher {display:flex;gap:3px;border:1px solid var(--line);background:var(--card);border-radius:14px;padding:4px;margin:6px 0 12px}
+.switcher button {flex:1;border:0;background:none;color:var(--soft);font-weight:600;min-height:44px;padding:4px;border-radius:10px;cursor:pointer}
+.switcher [aria-pressed=true] {background:var(--navy);color:var(--on-navy)}
+#turnTitle {float:right;padding:8px 0}
+.lab>summary {display:none}
+.lab {padding:10px}
+#detail .board,#replay .board {max-width:min(100%,54svh)}
+#detail .lineplay,#replay .lineplay {margin-bottom:10px}
+#detail .chips {margin:4px 0}
+#detail .chip {font-size:.875rem;padding:6px 10px}
+#detail>.switcher+section .verdict {padding:12px}
+#detail+.btn {margin-top:14px}
+#detail .recap p {margin-bottom:10px}
+#detail .recap h2 {font-size:1.1rem}
+#detail .lab .board {max-width:100%}
+@media(max-width:440px){
+  .switcher button {font-size:.86rem;padding:2px}
+  .mast a:first-child {font-size:1.12rem}
+  .mast a:not(:first-child){margin-left:12px;font-size:.9rem}
+  #turnTitle {font-size:.9rem}
+  .lab .row {gap:4px}
+  .lab .btn {padding:4px}
+}
+#summary .recap details {margin:0 0 6px}
+#summary .recap h2 {margin-bottom:0}
+#summary .recap .rule {margin:8px 0 12px}
+#summary .recap #feedback:empty {display:none}
+#summary .verdict h2 {line-height:1.2}
