@@ -45,6 +45,13 @@ function reading(chess) {
   return readings.get(fen);
 }
 
+export function storedReading(win, player) {
+  if (!Number.isFinite(win) || win<0 || win>100) return null;
+  const white = player==='w' ? win : 100-win;
+  const label = white===50 ? 'Even' : leader(white-50)+' '+Math.round(Math.max(white,100-white))+'%';
+  return {label:'Saved · '+label,width:white};
+}
+
 export function balance(el) {
   const box=document.createElement('div');
   box.className='balance';
@@ -53,7 +60,19 @@ export function balance(el) {
   el.before(box);
   const [score,count]=box.querySelectorAll('strong');
   const track=box.querySelector('.track');
-  let timer, generation=0, position;
+  const retry=document.createElement('button');
+  retry.type='button';
+  retry.className='link';
+  retry.hidden=true;
+  retry.textContent='Retry Stockfish';
+  box.append(retry);
+  let timer, generation=0, position, saved;
+  retry.onclick=()=>{
+    retry.hidden=true;
+    generation++;
+    display(saved);
+    schedule();
+  };
   function display(value) {
     score.textContent=value?.label || '…';
     track.classList.toggle('waiting',!value);
@@ -67,9 +86,16 @@ export function balance(el) {
       if (!box.isConnected || !box.getClientRects().length || !position) return;
       try {
         const result=await reading(position);
-        if (generation===ticket) display(result);
-      } catch {
-        if (generation===ticket) score.textContent='Unavailable';
+        if (generation===ticket) {
+          retry.hidden=true;
+          display(result);
+        }
+      } catch (error) {
+        if (generation!==ticket) return;
+        console.warn('Live evaluation failed',error);
+        display(saved);
+        if (!saved) score.textContent='Engine offline';
+        retry.hidden=false;
       }
     },120);
   }
@@ -77,16 +103,18 @@ export function balance(el) {
   // The comparison and training boards often start inside a hidden panel.
   // A resize observer tied to the element lets them wake up when revealed.
   if (typeof ResizeObserver!=='undefined') {
-    new ResizeObserver(()=>{ if (position && box.offsetWidth) schedule(); }).observe(box);
+    new ResizeObserver(()=>{ if (position && retry.hidden && box.offsetWidth) schedule(); }).observe(box);
   }
-  return chess=>{
+  return (chess,win,player)=>{
+    retry.hidden=true;
+    saved=storedReading(win,player);
     generation++;
     const {w,b,label}=material(chess);
     count.textContent=label;
     count.parentElement.title='White '+w+' · Black '+b+' · Pawn 1, knight or bishop 3, rook 5, queen 9';
     score.parentElement.title='Stockfish estimate in pawns. M means mate in the indicated number of moves.';
     const final=evaluation(chess);
-    display(final);
+    display(final || saved);
     position=final?null:chess;
     if (position) schedule();
   };

@@ -1,6 +1,6 @@
-import { explore } from './explore.js?v=10';
-import { report, transfer, breakdown } from './journey.js?v=10';
-import { compare, lenses, profile, week, memory } from './studio.js?v=10';
+import { explore } from './explore.js?v=11';
+import { report, transfer, breakdown } from './journey.js?v=11';
+import { compare, lenses, profile, week, memory } from './studio.js?v=11';
 import { Chess } from './lib/chess.js';
 import { getEngine } from './engine.js';
 import { Board } from './board.js';
@@ -99,13 +99,13 @@ async function analyzeAll(count) {
   try { lock = await navigator.wakeLock?.request('screen'); } catch { /* not supported */ }
   try {
     rerenderIfIdle();
-    await getEngine().ready;
+    // The first queued search initializes Stockfish and retries failed startup.
     for (const g of queue) {
       if (job.stop) break;
       const game = await api('GET', `games/${enc(g.id)}`);
       let result;
       try { result = await analyzeGame(getEngine(), game, (p) => { job.part = p; paintJob(); }); }
-      catch (err) { console.warn('Skipped a game', g.id, err); result = { summary: { error: true, endgames: [], graph: [] }, moments: [] }; }
+      catch (err) { if (err.engineFailure || err.name==='SecurityError') throw err; console.warn('Skipped a game', g.id, err); result = { summary: { error: true, endgames: [], graph: [] }, moments: [] }; }
       await api('PUT', `games/${enc(g.id)}/analysis`, result);
       job.done++; job.part = 0;
       await refresh();
@@ -300,7 +300,7 @@ function exercise(m, n, total) {
         if (ctx.candidates.length === 3) return toast('Three is plenty. Tap one to remove it.');
         ctx.candidates.push(mv); paint();
       } });
-      board.show(f.fen, { marks: last });
+      board.show(f.fen, { savedWin:f.winChanceBefore, marks: last });
       $('.chips').onclick = (e) => { const s = e.target.closest('[data-drop]')?.dataset.drop; if (s) { ctx.candidates = ctx.candidates.filter((c) => c.san !== s); paint(); } };
       $('[data-next]').onclick = askChoice;
       paint();
@@ -313,7 +313,7 @@ function exercise(m, n, total) {
         <label for="plan">Your idea <span class="soft small">(optional, the coach replies to it)</span></label><textarea id="plan" maxlength="500" placeholder="I want to…"></textarea>
         <div class="row"><button class="btn" data-back>Back</button><button class="btn main" data-commit ${chosen ? '' : 'disabled'}>Commit</button></div>`);
       const board = new Board($('#board'), { orientation: color });
-      const paint = () => board.show(f.fen, { marks: last, arrows: chosen ? [{ uci: chosen.from + chosen.to, tone: 'good' }] : [] });
+      const paint = () => board.show(f.fen, { savedWin:f.winChanceBefore, marks: last, arrows: chosen ? [{ uci: chosen.from + chosen.to, tone: 'good' }] : [] });
       paint();
       $('.chips').onclick = (e) => {
         const b = e.target.closest('[data-san]');
@@ -376,7 +376,7 @@ function exercise(m, n, total) {
           finally { retryBoard.onMove=handle; }
         }});
         const handle=retryBoard.onMove;
-        retryBoard.show(f.fen);
+        retryBoard.show(f.fen,{savedWin:f.winChanceBefore});
         retryBoard.el.scrollIntoView({block:'center'});
       };
       const extra = tested.filter((t) => ![f.best.move, f.played.move].includes(t.move));
@@ -497,7 +497,7 @@ function momentDetail(el, m, { asked = [], pick = null, plan = '' } = {}) {
   const board = new Board($('.b', el), { orientation: f.you[0] });
   // Open on your pick after training, or on the game move when looking back at a game.
   let cur = Math.max(0, lines.findIndex((l) => (pick ? l.move === pick : l.of === 'game')));
-  const showLine = explore(el, board, getEngine, f.you[0]);
+  const showLine = explore(el, board, getEngine, f.you[0], f);
   const paint = () => {
     showLine(lines[cur]);
     el.querySelectorAll('[data-line]').forEach((b, i) => b.setAttribute('aria-selected', i === cur));
@@ -710,7 +710,7 @@ async function gameReview(id) {
   const go = (n) => {
     at = Math.max(0, Math.min(moves.length, n));
     const m = moves[at - 1];
-    board.show(m ? m.after : moves[0]?.before || new Chess().fen(), { marks: m ? { [m.from]: 'last', [m.to]: 'last' } : {} });
+    board.show(m ? m.after : moves[0]?.before || new Chess().fen(), { savedWin:graph[at], marks: m ? { [m.from]: 'last', [m.to]: 'last' } : {} });
     $('.lineplay p', view).textContent = m ? `${Math.ceil(at / 2)}${at % 2 ? '.' : '…'} ${m.san}` : 'Start';
     $('[data-go="-1"]').disabled = at === 0; $('[data-go="1"]').disabled = at === moves.length;
   };

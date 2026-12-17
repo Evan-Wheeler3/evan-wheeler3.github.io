@@ -2,32 +2,78 @@
 
 export class Engine {
   constructor(path = 'engine/stockfish-19-lite-single.js') {
-    this.worker = new Worker(path);
-    this.listeners = new Set();
     this.queue = Promise.resolve();
-    this.worker.onmessage = (e) => {
+    this.path = path;
+    this.start(false);
+  }
+
+  start(recovery) {
+    const wasm = new URL('./engine/stockfish-19-lite-single.wasm?retry=11', import.meta.url);
+    const fallback = './engine-recovery.js?v=11#' + encodeURIComponent(wasm.href);
+    const worker = new Worker(new URL(recovery ? fallback : this.path, import.meta.url));
+    this.worker = worker;
+
+    this.listeners = new Set();
+    worker.onmessage = e => {
       const line = typeof e.data === 'string' ? e.data : e.data?.data;
-      if (line) for (const fn of [...this.listeners]) fn(line);
+      if (typeof line === 'string') for (const fn of [...this.listeners]) fn(line.trim());
     };
-    this.ready = new Promise((resolve, reject) => {
-      const fail = () => reject(new Error('Stockfish did not start in this browser.'));
-      this.worker.onerror = fail;
-      const timer = setTimeout(fail, 45000);
-      const on = (line) => {
+    this.ready = new Promise((resolve,reject)=>{
+      let timer;
+      const fail = reason => {
+        clearTimeout(timer);
+        worker.terminate();
+        if (worker !== this.worker) return;
+        this.failed = true;
+        const error = new Error(reason);
+        reject(error);
+        this.abortSearch?.(error);
+      };
+      worker.onerror = () => fail('Stockfish failed to load or stopped.');
+      worker.onmessageerror = () => fail('Stockfish response error.');
+      timer = setTimeout(()=>fail('Stockfish startup timed out.'), 15000);
+      const on = line => {
         if (line === 'uciok') this.send('isready');
         if (line === 'readyok') { clearTimeout(timer); this.listeners.delete(on); resolve(); }
       };
       this.listeners.add(on);
       this.send('uci');
     });
-    this.ready.catch(() => {});
+    this.ready.catch(()=>{});
   }
 
   send(cmd) { this.worker.postMessage(cmd); }
 
   // Returns lines best first: [{ cp, mate, win, pv: [uci, ...] }], scored for the side to move.
   search(fen, { nodes = 150000, multipv = 1 } = {}) {
-    const job = this.queue.then(() => this.ready).then(() => new Promise((resolve) => {
+    const job = this.queue.then(async () => {
+      for (let attempt=0; attempt<2; attempt++) {
+        try {
+          await this.ready;
+          if (this.failed) throw Error('Stockfish stopped.');
+          return await this.run(fen, nodes, multipv);
+        } catch (error) {
+          this.worker.terminate();
+          this.failed = true;
+          if (attempt) throw Object.assign(error,{engineFailure:true});
+          this.failed = false;
+          this.start(true);
+        }
+      }
+    });
+    this.queue = job.catch(() => {});
+    return job;
+  }
+
+  run(fen, nodes, multipv) {
+    return new Promise((resolve,reject) => {
+      const timeout = setTimeout(()=>this.abortSearch?.(Error('Stockfish search timed out.')),nodes<=120000?12000:60000);
+      const finish = () => {
+        clearTimeout(timeout);
+        this.abortSearch = null;
+        this.listeners.delete(on);
+      };
+      this.abortSearch = err => { finish(); reject(err); };
       const lines = [];
       const on = (line) => {
         if (line.startsWith('info ') && line.includes(' pv ') && !/(lower|upper)bound/.test(line)) {
@@ -37,17 +83,16 @@ export class Engine {
           const score = type === 'mate' ? { cp: null, mate: Number(value) } : { cp: Number(value), mate: null };
           lines[n - 1] = { ...score, win: winChance(score), pv: line.split(' pv ')[1].trim().split(' ') };
         } else if (line.startsWith('bestmove')) {
-          this.listeners.delete(on);
-          resolve(lines.filter(Boolean));
+          finish();
+          if (!lines.length && !/bestmove (0000|\(none\))/.test(line)) reject(Error('No Stockfish score.'));
+          else resolve(lines.filter(Boolean));
         }
       };
       this.listeners.add(on);
       this.send(`setoption name MultiPV value ${multipv}`);
       this.send(`position fen ${fen}`);
       this.send(`go nodes ${nodes}`);
-    }));
-    this.queue = job.catch(() => {});
-    return job;
+    });
   }
 }
 
@@ -60,4 +105,7 @@ export function winChance({ cp, mate }) {
 
 // Board readings and game analysis share a single serialized worker.
 let sharedEngine;
-export const getEngine = () => (sharedEngine ||= new Engine());
+export function getEngine() {
+  if (!sharedEngine || sharedEngine.failed) sharedEngine = new Engine();
+  return sharedEngine;
+}

@@ -52,7 +52,7 @@ function replay(root, moves) {
   return c;
 }
 
-export function explore(el, board, getEngine, player) {
+export function explore(el, board, getEngine, player, facts) {
   const strip = el.querySelector('.lineplay p');
   const back = el.querySelector('[data-step="-1"]'), next = el.querySelector('[data-step="1"]');
   const box = document.createElement('section');
@@ -89,7 +89,10 @@ export function explore(el, board, getEngine, player) {
     const arrow=!index && moves.length ? new Chess(fen).move(moves[0]) : null;
     const done=c.isGameOver();
     board.onMove = done ? null : mv=>fork(mv.san,index);
-    board.show(c.fen(),{marks:last?{[last.from]:'last',[last.to]:'last'}:{},
+    const savedWin=fen!==facts?.fen ? undefined : index===0 ? facts.winChanceBefore :
+      index!==1 ? undefined : moves[0]===facts.played.move ? facts.played.winChanceAfter :
+      moves[0]===facts.best.move ? facts.winChanceBefore : facts.alternatives?.find(a=>a.move===moves[0])?.winChance;
+    board.show(c.fen(),{savedWin,marks:last?{[last.from]:'last',[last.to]:'last'}:{},
       arrows:arrow?[{uci:arrow.from+arrow.to,tone:tree[0].tone}]:[]});
     strip.replaceChildren();
     moves.forEach((san,i)=>{

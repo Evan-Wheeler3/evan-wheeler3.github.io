@@ -102,3 +102,10 @@ test('meter is stable across turns and distinguishes a forced mate from a comple
   assert.deepEqual(evaluation(c),{label:'Black wins',width:0});
   assert.deepEqual(evaluation(new Chess('7k/8/8/8/8/8/8/7K w - - 0 1')),{label:'Draw',width:50});
 });
+
+import {storedReading} from './balance.js';
+test('saved percentages remain distinct from live evaluations and use the player color',()=>{
+  assert.deepEqual(storedReading(20,'b'),{label:'Saved · White 80%',width:80});
+  assert.deepEqual(storedReading(0,'w'),{label:'Saved · Black 100%',width:0});
+  assert.equal(storedReading(undefined,'b'),null);
+});

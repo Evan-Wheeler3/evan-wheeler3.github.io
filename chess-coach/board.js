@@ -1,4 +1,4 @@
-import { balance } from './balance.js?v=10';
+import { balance } from './balance.js?v=11';
 // A small tap-to-move chessboard.
 import { Chess } from './lib/chess.js';
 
@@ -18,10 +18,10 @@ export class Board {
   }
 
   // marks: { e4: 'last' | 'good' | 'bad' }; arrows: [{ uci, tone }]
-  show(fen, { marks = {}, arrows = [] } = {}) {
+  show(fen, { marks = {}, arrows = [], savedWin } = {}) {
     const old = this.chess;
     this.chess = new Chess(fen);
-    this.updateBalance(this.chess);
+    this.updateBalance(this.chess, savedWin, this.orientation);
     Object.assign(this, { marks, arrows, picked: null });
     this.draw();
     if (!old || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
