@@ -1,4 +1,4 @@
-import { balance } from './balance.js?v=12';
+import { balance } from './balance.js?v=13';
 // A small tap-to-move chessboard.
 import { Chess } from './lib/chess.js';
 

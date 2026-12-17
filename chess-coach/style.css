@@ -252,3 +252,30 @@ main {padding-bottom:calc(104px + env(safe-area-inset-bottom))}
 .lesson details {margin:0}
 .lesson .link {font-size:.92rem;min-height:44px}
 .board .sq.lesson-square {outline:4px solid #ffbd31;outline-offset:-5px;box-shadow:inset 0 0 0 7px #372b1c}
+
+/* Full game review and temporary variations */
+#replay .line-status {display:flex;align-items:center;justify-content:space-between;color:var(--navy);font-weight:700;min-height:34px}
+#replay .resume {min-height:40px;padding:4px}
+#replay .lineplay p {min-width:0}
+#replay .lineplay select {width:100%;min-height:46px;font-weight:600}
+#replay .explore {margin:8px 0}
+#replay .tools:not(:has(button:not([hidden]))) {display:none}
+#replay .replies {color:var(--soft);font-size:.91rem;margin:10px 0}
+#replay .replies strong {display:block;font-size:.87rem;color:var(--ink);margin-bottom:6px}
+#replay .replies button {display:flex;align-items:center;text-align:left;gap:9px;min-height:46px;padding:8px 10px;width:100%;cursor:pointer;background:var(--card);border:1px solid var(--line);border-radius:10px;margin:4px 0;color:var(--ink);font-variant-numeric:tabular-nums}
+#replay .replies button:hover {border-color:var(--navy)}
+#replay .replies button b {color:var(--navy)}
+#replay .replies button span:first-of-type {color:var(--soft);font-size:.86rem}
+#replay .replies button span:last-child {margin-left:auto;white-space:nowrap;font-weight:600}
+#replay .choices:empty {display:none}
+#replay .explore .finding:empty {display:none}
+#replay .explore label {margin-top:12px}
+#replay .explore .turn {line-height:1.4}
+#view:has(#gameViews) h1 {font-size:1.45rem;margin:0 0 6px;overflow-wrap:anywhere}
+#view:has(#gameViews) h1 + p:empty {display:none}
+#view:has(#gameViews) .switcher {margin-bottom:2px}
+#replay .balance {margin-top:2px}
+#replay .board {margin-bottom:6px}
+#replay .lineplay {margin-bottom:4px}
+#replay .turn {font-size:.84rem}
+#replay .replies button {font-size:.9rem}

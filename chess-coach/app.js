@@ -1,6 +1,6 @@
-import { explore } from './explore.js?v=12';
-import { report, transfer, breakdown } from './journey.js?v=12';
-import { compare, lenses, profile, week, memory } from './studio.js?v=12';
+import { explore } from './explore.js?v=13';
+import { report, transfer, breakdown } from './journey.js?v=13';
+import { compare, lenses, profile, week, memory } from './studio.js?v=13';
 import { Chess } from './lib/chess.js';
 import { getEngine } from './engine.js';
 import { Board } from './board.js';
@@ -706,16 +706,9 @@ async function gameReview(id) {
     <section id="position" class="busy" hidden><button class="link" id="backTurns">← Turning points</button>
       <strong id="turnTitle"></strong><div id="detail"></div></section>`;
   const board = new Board($('#board'), { orientation: g.color });
-  let at = 0;
-  const go = (n) => {
-    at = Math.max(0, Math.min(moves.length, n));
-    const m = moves[at - 1];
-    board.show(m ? m.after : moves[0]?.before || new Chess().fen(), { savedWin:graph[at], marks: m ? { [m.from]: 'last', [m.to]: 'last' } : {} });
-    $('.lineplay p', view).textContent = m ? `${Math.ceil(at / 2)}${at % 2 ? '.' : '…'} ${m.san}` : 'Start';
-    $('[data-go="-1"]').disabled = at === 0; $('[data-go="1"]').disabled = at === moves.length;
-  };
-  go(0);
   lenses(board);
+  const review = explore($('#replay'), board, getEngine, g.color, null, {graph,moves});
+  review({fen:moves[0]?.before || c.fen(),san:moves.map(m=>m.san),of:'replay'});
   const game = $('#gameViews').parentElement;
   const position = $('#position');
   panels($('#gameViews'),'Game review',[['Replay',[$('#replay')]],['Turning points',[$('#turns')]]]);
@@ -726,11 +719,9 @@ async function gameReview(id) {
     window.scrollTo(0,0);
   };
   view.onclick = (e) => {
-    const b = e.target.closest('[data-go],[data-moment]');
+    const b = e.target.closest('[data-moment]');
     if (!b) return;
-    if (b.dataset.go) return go(at + Number(b.dataset.go));
     const m = g.moments.find((x) => x.id === b.dataset.moment);
-    go(m.ply);
     game.hidden = true;
     position.hidden = false;
     $('#turnTitle').textContent = 'Move '+m.facts.moveNumber+' · '+m.facts.played.move;

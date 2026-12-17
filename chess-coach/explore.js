@@ -1,4 +1,4 @@
-import { lessons } from './lessons.js?v=12';
+import { lessons } from './lessons.js?v=13';
 import { Chess } from './lib/chess.js';
 import { passTurn, toSan } from './analyze.js';
 
@@ -53,9 +53,10 @@ function replay(root, moves) {
   return c;
 }
 
-export function explore(el, board, getEngine, player, facts) {
+export function explore(el, board, getEngine, player, facts, game = null) {
   const strip = el.querySelector('.lineplay p');
-  const back = el.querySelector('[data-step="-1"]'), next = el.querySelector('[data-step="1"]');
+  const back = el.querySelector('[data-step="-1"],[data-go="-1"]');
+  const next = el.querySelector('[data-step="1"],[data-go="1"]');
   const box = document.createElement('section');
   box.className='explore';
   box.innerHTML=`<div class="turn"></div><div class="tools"><button class="btn why"></button>
@@ -69,12 +70,99 @@ export function explore(el, board, getEngine, player, facts) {
   const choices = $('.choices');
   const cache = new Map(), trees = new Map();
   let tree, branch, index, revision = 0;
+  let cursor, positionId=0, timer;
+  const movesMenu=document.createElement('select');
+  const replies=document.createElement('div');
+  const resume=document.createElement('button');
+  const badge=document.createElement('div');
+  if (game) {
+    badge.className='line-status';
+    el.prepend(badge);
+    resume.className='link resume';
+    resume.textContent='Back to game';
+    resume.onclick=()=>jump(tree[0],tree[0].at);
+    movesMenu.setAttribute('aria-label','Jump to move');
+    movesMenu.onchange=()=>jump(branch,Number(movesMenu.value));
+    strip.replaceChildren(movesMenu);
+    replies.className='replies';
+    $('.tools').after(replies);
+  }
+
+  function moveLabel(i,san) {
+    const offset=tree[0].fen.split(' ')[1]==='b'?1:0;
+    const number=Number(tree[0].fen.split(' ')[5])+Math.floor((i+offset)/2);
+    return number+((i+offset)%2?'… ':'. ')+san;
+  }
+
+  function gameControls() {
+    const label=branch.parent?'Variation '+tree.indexOf(branch):'Your game';
+    badge.replaceChildren(label,resume);
+    resume.hidden=!branch.parent;
+    if (movesMenu.boundBranch===branch && movesMenu.options.length===branch.moves.length+1) {
+      movesMenu.value=String(index);
+      return;
+    }
+    movesMenu.boundBranch=branch;
+    movesMenu.replaceChildren(new Option('Start position','0'));
+    branch.moves.forEach((san,i)=>{
+      const part=branch.parent && i>branch.fork?' · Engine':'';
+      movesMenu.add(new Option(moveLabel(i,san)+part,String(i+1)));
+    });
+    movesMenu.value=String(index);
+    next.disabled=index>=branch.moves.length;
+  }
+
+  // Keep analysis of the position on screen separate from the explanation of the last move.
+  function nextMoves(c,done) {
+    const id=++positionId;
+    clearTimeout(timer);
+    replies.replaceChildren();
+    if (done) return;
+    replies.textContent='Stockfish is checking replies…';
+    const current=()=>id===positionId && el.isConnected;
+    timer=setTimeout(async()=>{
+      if (!current()) return;
+      try {
+        const rows=await search(c);
+        if (!current()) return;
+        if (branch.parent && index===branch.moves.length) {
+          branch.moves.push(...rows[0].line);
+
+          gameControls();
+        }
+        const title=document.createElement('strong');
+        title.textContent=side(c.turn())+' · Stockfish options';
+        replies.replaceChildren(title);
+        for (const row of rows) {
+          const b=document.createElement('button');
+          const san=row.line[0];
+          const lead=document.createElement('b');
+          lead.textContent=san;
+          const follow=document.createElement('span');
+          follow.textContent=row.line.slice(1,4).join(' ');
+          const evaluation=document.createElement('span');
+          evaluation.textContent=describe(row,c.turn());
+          b.append(lead,follow,evaluation);
+          b.onclick=()=>{if(current()) fork(san,index);};
+          replies.append(b);
+        }
+      } catch {
+        if (!current()) return;
+        const retry=document.createElement('button');
+        retry.textContent='Retry Stockfish';
+        retry.onclick=()=>nextMoves(c,done);
+        replies.replaceChildren(retry);
+      }
+    },240);
+  }
+
 
   function show(line) {
-    if (!trees.has(line)) trees.set(line,[{fen:line.fen, moves:line.san, label:'Original line', at:0, tone:line.tone}]);
+    if (!trees.has(line)) trees.set(line,[{fen:line.fen, moves:line.san, label:game?'Your game':'Original line', at:0, tone:line.tone}]);
     tree=trees.get(line);
     $('.source').textContent = line.of==='game' ? 'Only the first move is from your game. Stockfish projects both sides after it.' :
       line.of==='threat' ? 'Hypothetical threat if the opponent could move again.' : 'Stockfish continuation. Other replies are possible.';
+
     jump(tree[0],0);
   }
 
@@ -120,32 +208,51 @@ export function explore(el, board, getEngine, player, facts) {
 
   function jump(target, at, analyze = true) {
     revision++;
+    // On the recorded line, use the PGN positions directly for jumps and backward steps.
+    let last=null;
+    if (game) {
+      if (!target.parent) {
+        last=game.moves[at-1];
+        cursor=new Chess(last?.after || target.fen);
+      } else if (branch===target && at===index+1) last=cursor.move(target.moves[index]);
+      else {
+        cursor=replay(target.fen,target.moves.slice(0,Math.max(0,at-1)));
+        if (at) last=cursor.move(target.moves[at-1]);
+      }
+    }
     branch=target;
     index=at;
     branch.at=index;
     const {fen,moves}=branch;
-    const c=replay(fen,moves.slice(0,index));
-    $('.source').hidden=!!branch.parent;
-    const last=c.history({verbose:true}).at(-1);
-    const arrow=!index && moves.length ? new Chess(fen).move(moves[0]) : null;
+    const c=game?cursor:replay(fen,moves.slice(0,index));
+    $('.source').hidden=!!game || !!branch.parent;
+    if (!game) last=c.history({verbose:true}).at(-1);
+    const arrow=!game && !index && moves.length ? new Chess(fen).move(moves[0]) : null;
     const done=c.isGameOver();
     board.onMove = done ? null : mv=>fork(mv.san,index);
-    const savedWin=fen!==facts?.fen ? undefined : index===0 ? facts.winChanceBefore :
+    const savedWin=game ? (branch.parent ? undefined : game.graph[index]) : fen!==facts?.fen ? undefined : index===0 ? facts.winChanceBefore :
       index!==1 ? undefined : moves[0]===facts.played.move ? facts.played.winChanceAfter :
       moves[0]===facts.best.move ? facts.winChanceBefore : facts.alternatives?.find(a=>a.move===moves[0])?.winChance;
     board.show(c.fen(),{savedWin,marks:last?{[last.from]:'last',[last.to]:'last'}:{},
       arrows:arrow?[{uci:arrow.from+arrow.to,tone:tree[0].tone}]:[]});
-    strip.replaceChildren();
-    moves.forEach((san,i)=>{
-      const button=document.createElement('button');
-      button.textContent=san;
-      button.setAttribute('aria-pressed',i+1===index);
-      button.onclick=()=>jump(branch,i+1);
-      strip.append(button);
-    });
+    if (game) gameControls();
+    else {
+      strip.replaceChildren();
+      moves.forEach((san,i)=>{
+        const button=document.createElement('button');
+        button.textContent=san;
+        button.setAttribute('aria-pressed',i+1===index);
+        button.onclick=()=>jump(branch,i+1);
+        strip.append(button);
+      });
+    }
     back.disabled=!index;
     next.disabled=index===moves.length;
     undo.hidden=!branch.parent;
+    if (game) {
+      undo.textContent='Undo branch';
+      next.setAttribute('aria-label',branch.parent?'Next engine move':'Next game move');
+    }
     menu.parentElement.hidden=tree.length<2;
     menu.replaceChildren(...tree.map((b,i)=>new Option(b.label,String(i))));
     menu.value=String(tree.indexOf(branch));
@@ -153,28 +260,41 @@ export function explore(el, board, getEngine, player, facts) {
     $('.turn').textContent = done ? (c.isCheckmate()?'Checkmate':'Draw') :
       side(c.turn())+' to move · Tap a piece and a square to try a move.';
 
-    why.hidden=!index && done;
+    why.hidden=!index && (done || !!game);
     why.textContent=index?'Why '+moves[index-1]+'?':'Compare options';
+    if (game) { replies.after(finding); finding.after(choices); }
     finding.textContent='';
     choices.replaceChildren();
+    if (game) nextMoves(new Chess(c.fen()),done);
     if (analyze && branch.parent && index===branch.fork+1) explain(index-1);
   }
 
   function fork(san,at) {
     const parent=branch;
+    if (game && !parent.parent) parent.at=at;
     let child=tree.find(b=>b.parent===parent && b.fork===at && b.moves[at]===san);
     if (!child) {
       const prefix=parent.moves.slice(0,at);
-      const label=tree.length+' · '+(prefix.length?'After '+prefix.slice(-2).join(' ')+' → ':'')+san;
+      const label=game ? tree.length+' · '+(parent.parent?'From '+tree.indexOf(parent)+' · ':'')+moveLabel(at,san)
+        : tree.length+' · '+(prefix.length?'After '+prefix.slice(-2).join(' ')+' → ':'')+san;
       child={parent,fen:parent.fen,moves:[...prefix,san],fork:at,label};
       tree.push(child);
     }
     jump(child,at+1);
   }
 
+  function describe(row,turn) {
+    if (row.mate!=null) return side(row.mate>0?turn:(turn==='w'?'b':'w'))+' M'+Math.abs(row.mate);
+    const value=Number(score(row,turn,player));
+    if (!value) return 'Equal';
+    const ahead=value>0 ? player : (player==='w'?'b':'w');
+    return side(ahead)+' +'+Math.abs(value).toFixed(2);
+  }
+
   function search(c) {
     const fen=c.fen();
     if (!cache.has(fen)) {
+      if (cache.size>=128) cache.delete(cache.keys().next().value);
       const pending=getEngine().search(fen,{nodes:500000,multipv:3}).then(rows=>{
         const results=rows.map(row=>({ ...row, line:toSan(fen,row.pv).san })).filter(r=>r.line.length);
         if (!results.length) throw Error('No line');
@@ -190,7 +310,7 @@ export function explore(el, board, getEngine, player, facts) {
     clearHighlights();
     const ticket=++revision;
     const current=()=>ticket===revision && el.isConnected;
-    const c=replay(branch.fen,branch.moves.slice(0,at));
+    const c=game && !branch.parent ? new Chess(game.moves[at]?.before || branch.fen) : replay(branch.fen,branch.moves.slice(0,at));
     const san=branch.moves[at];
     const notes=san?changes(c.fen(),san):[];
     const original=branch.parent && at===branch.fork ? branch.parent.moves[at] : null;
@@ -199,6 +319,7 @@ export function explore(el, board, getEngine, player, facts) {
       const contrast=changes(c.fen(),original).filter(note=>!notes.includes(note));
       if (contrast.length) comparisons.push('Instead, '+contrast.join(' '));
     }
+    if (game) finding.after(choices);
     choices.replaceChildren();
     finding.textContent=[...notes,'Stockfish is comparing moves…'].join(' ');
     try {
@@ -214,18 +335,11 @@ export function explore(el, board, getEngine, player, facts) {
         if (!current()) return;
         played={line:[san,...(reply?.line||[])],cp:reply?-reply.cp:0,mate:reply?.mate!=null?-reply.mate:null};
       }
-      if (san && branch.parent && at===branch.fork && branch.moves.length===at+1) {
+      if (!game && san && branch.parent && at===branch.fork && branch.moves.length===at+1) {
         branch.moves.push(...played.line.slice(1));
         // Refresh controls without launching the search again.
         jump(branch,index,false);
       }
-      const describe = r => {
-        const value=score(r,c.turn(),player);
-        if (r.mate!=null) return value;
-        if (!Number(value)) return 'Equal';
-        const ahead=Number(value)>0 ? player : (player==='w'?'b':'w');
-        return side(ahead)+' +'+Math.abs(Number(value)).toFixed(2);
-      };
       if (san && !terminal) {
         const reply=played.line[1];
         if (reply) {
@@ -239,7 +353,7 @@ export function explore(el, board, getEngine, player, facts) {
         } else if (played.cp!=null && rows[0].cp!=null && Math.abs(played.cp-rows[0].cp)<30 && rows.length>1 && (played!==rows[0] || (rows[1].cp!=null && Math.abs(played.cp-rows[1].cp)<30))) {
           notes.push('Several moves score close together. This line is one possibility.');
         } else if (played!==rows[0]) {
-          notes.push('This search prefers '+rows[0].line[0]+' ('+describe(rows[0])+') over '+san+' ('+describe(played)+').');
+          notes.push('This search prefers '+rows[0].line[0]+' ('+describe(rows[0],c.turn())+') over '+san+' ('+describe(played,c.turn())+').');
         } else notes.push(san+' ranks first in this search.');
       }
       // Show a concrete consequence of a different choice when the PV contains one.
@@ -273,6 +387,14 @@ export function explore(el, board, getEngine, player, facts) {
         analysis.append(p);
       }
       const hint=document.createElement('small');
+      if (game) {
+        const alternatives=document.createElement('details');
+        const summary=document.createElement('summary');
+        summary.textContent='Alternatives to '+san;
+        alternatives.append(summary);
+        finding.append(alternatives);
+        alternatives.append(choices);
+      }
       hint.textContent='Deeper Stockfish search · Tap a move to follow its line. Scores may differ from the quick bar.';
       choices.append(hint);
       const options=played && !rows.includes(played)?[...rows,played]:[...rows];
@@ -280,7 +402,7 @@ export function explore(el, board, getEngine, player, facts) {
       for (const row of options) {
         const button=document.createElement('button');
         button.className='chip';
-        button.textContent=row.line[0]+' · '+(terminal && row===played && after.isCheckmate()?'Checkmate':describe(row));
+        button.textContent=row.line[0]+' · '+(terminal && row===played && after.isCheckmate()?'Checkmate':describe(row,c.turn()));
         button.setAttribute('aria-pressed',row===played);
         button.onclick=()=>{
           if (branch.parent && at===branch.fork && row.line[0]===san) jump(branch,at+1);
@@ -293,7 +415,10 @@ export function explore(el, board, getEngine, player, facts) {
     }
   }
 
-  why.onclick=()=>explain(Math.max(0,index-1));
+  why.onclick=()=>{
+    if (game) replies.before(finding);
+    explain(Math.max(0,index-1));
+  };
   undo.onclick=()=>jump(branch.parent,branch.fork);
   menu.onchange=()=>{const target=tree[Number(menu.value)]; jump(target,target.at);};
   back.onclick=()=>jump(branch,index-1);
