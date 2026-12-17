@@ -1,3 +1,4 @@
+import { balance } from './balance.js?v=10';
 // A small tap-to-move chessboard.
 import { Chess } from './lib/chess.js';
 
@@ -9,6 +10,7 @@ export class Board {
   constructor(el, { orientation = 'w', onMove = null } = {}) {
     Object.assign(this, { el, orientation, onMove, picked: null, marks: {}, arrows: [] });
     el.classList.add('board');
+    this.updateBalance = balance(el);
     el.addEventListener('click', (e) => {
       const sq = e.target.closest('[data-square]')?.dataset.square;
       if (sq && this.onMove) this.tap(sq);
@@ -19,6 +21,7 @@ export class Board {
   show(fen, { marks = {}, arrows = [] } = {}) {
     const old = this.chess;
     this.chess = new Chess(fen);
+    this.updateBalance(this.chess);
     Object.assign(this, { marks, arrows, picked: null });
     this.draw();
     if (!old || matchMedia('(prefers-reduced-motion: reduce)').matches) return;

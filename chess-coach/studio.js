@@ -240,7 +240,7 @@ export function compare(el,f,asked,testMove) {
   function paint(n) {
     ply=n;
     boards.forEach((b,i)=>{
-      const c=new Chess(f.fen), {line,winChance}=lines[i];
+      const c=new Chess(f.fen), {line}=lines[i];
       let mv;
       for (const san of line.slice(0,n)) mv=c.move(san);
       const arrow=!n && line.length ? c.move(line[0]) : null;
@@ -249,7 +249,7 @@ export function compare(el,f,asked,testMove) {
       b.show(c.fen(),{marks:mv?{[mv.from]:'last',[mv.to]:'last'}:{},
         arrows:arrow?[{uci:arrow.from+arrow.to,tone:i===0?'bad':'good'}]:[]});
       b.el.nextElementSibling.textContent=line.length ?
-        line[0]+' · '+Math.round(winChance)+'%'+(mv?' / '+mv.san:'')+(n>=line.length?' · end':''):'Try a move';
+        line[0]+(mv?' / '+mv.san:'')+(n>=line.length?' · end':''):'Try a move';
     });
     back.disabled=!n;
     next.disabled=lines.every(l=>l.line.length<=n);

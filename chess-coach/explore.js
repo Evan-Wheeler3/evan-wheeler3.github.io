@@ -174,7 +174,13 @@ export function explore(el, board, getEngine, player) {
         // Refresh controls without launching the search again.
         jump(branch,index,false);
       }
-      const describe = r => score(r,c.turn(),player);
+      const describe = r => {
+        const value=score(r,c.turn(),player);
+        if (r.mate!=null) return value;
+        if (!Number(value)) return 'Equal';
+        const ahead=Number(value)>0 ? player : (player==='w'?'b':'w');
+        return side(ahead)+' +'+Math.abs(Number(value)).toFixed(2);
+      };
       if (san && !terminal) {
         const reply=played.line[1];
         if (reply) {
@@ -210,7 +216,7 @@ export function explore(el, board, getEngine, player) {
         finding.append(p);
       }
       const hint=document.createElement('small');
-      hint.textContent='Stockfish · Positive favors '+side(player)+'. Tap a move to follow its line.';
+      hint.textContent='Deeper Stockfish search · Tap a move to follow its line. Scores may differ from the quick bar.';
       choices.append(hint);
       const options=played && !rows.includes(played)?[...rows,played]:[...rows];
       options.sort((a,b)=>rank(b)-rank(a));

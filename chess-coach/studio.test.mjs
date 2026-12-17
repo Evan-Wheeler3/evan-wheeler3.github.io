@@ -78,3 +78,27 @@ test('branch evaluations retain the original player perspective',()=>{
   assert.equal(score({cp:526},'w','b'),'-5.26');
   assert.equal(score({mate:-2},'b','b'),'Mate against Black in 2');
 });
+
+import { material, evaluation } from './balance.js';
+test('material follows captures, en passant and promotion',()=>{
+  const c=new Chess();
+  assert.deepEqual(material(c),{w:39,b:39,label:'Equal'});
+  for(const san of ['e4','a6','e5','d5','exd6']) c.move(san);
+  assert.equal(material(c).label,'White +1');
+  const promo=new Chess('7k/P7/8/8/8/8/8/7K w - - 0 1');
+  promo.move('a8=Q+');
+  assert.equal(material(promo).label,'White +9');
+});
+test('meter is stable across turns and distinguishes a forced mate from a completed game',()=>{
+  const c=new Chess();
+  const a=evaluation(c,{cp:-143});
+  c.move('f3');
+  assert.deepEqual(evaluation(c,{cp:143}),a);
+  assert.ok(a.width<50);
+  assert.equal(a.label,'Black +1.43');
+  c.move('e5'); c.move('g4');
+  assert.equal(evaluation(c,{mate:1}).label,'Black M1');
+  c.move('Qh4#');
+  assert.deepEqual(evaluation(c),{label:'Black wins',width:0});
+  assert.deepEqual(evaluation(new Chess('7k/8/8/8/8/8/8/7K w - - 0 1')),{label:'Draw',width:50});
+});

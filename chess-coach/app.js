@@ -1,8 +1,8 @@
-import { explore } from './explore.js?v=9';
-import { report, transfer, breakdown } from './journey.js?v=9';
-import { compare, lenses, profile, week, memory } from './studio.js?v=9';
+import { explore } from './explore.js?v=10';
+import { report, transfer, breakdown } from './journey.js?v=10';
+import { compare, lenses, profile, week, memory } from './studio.js?v=10';
 import { Chess } from './lib/chess.js';
-import { Engine } from './engine.js';
+import { getEngine } from './engine.js';
 import { Board } from './board.js';
 import { analyzeGame, passTurn, swing, toSan, THEMES } from './analyze.js';
 import { fromChessCom, fromPgn } from './importer.js';
@@ -17,9 +17,7 @@ const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 // The version comes from the ?v= number in index.html, so there's only one place to change it.
 const VERSION = new URL(import.meta.url).searchParams.get('v') || 'dev';
 let state = null;
-let engine = null;
 let focus = null;
-const getEngine = () => (engine ||= new Engine());
 const toast = (msg) => { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on'), 4500); };
 
 const enc = encodeURIComponent;

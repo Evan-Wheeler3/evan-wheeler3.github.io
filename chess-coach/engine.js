@@ -56,3 +56,8 @@ export function winChance({ cp, mate }) {
   if (mate !== null && mate !== undefined) return mate > 0 ? 100 : 0;
   return 100 / (1 + Math.exp(-0.00368208 * cp));
 }
+
+
+// Board readings and game analysis share a single serialized worker.
+let sharedEngine;
+export const getEngine = () => (sharedEngine ||= new Engine());

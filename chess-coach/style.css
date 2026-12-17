@@ -224,3 +224,26 @@ main {padding-bottom:calc(104px + env(safe-area-inset-bottom))}
 .explore .source {margin-top:8px}
 .explore .finding p {margin:0}
 .explore .finding p+p {border-top:1px solid var(--line);padding-top:8px;margin-top:8px}
+
+/* The left side of the meter always represents White. */
+.balance {max-width:min(100%,68vh);margin:12px auto 0;container-type:inline-size}
+.balance + .board {margin-top:7px}
+#detail .balance,#replay .balance {max-width:min(100%,54svh)}
+#detail .trio .balance {max-width:100%}
+.readings {display:flex;justify-content:space-between;gap:4px;color:var(--soft);font-size:.84rem;font-variant-numeric:tabular-nums}
+.readings strong {color:var(--ink);font-weight:650}
+.track {height:12px;overflow:hidden;position:relative;border-radius:5px;margin-top:5px;background:#19232b;border:1px solid #879399}
+.track i {display:block;height:100%;background:#fffdf6}
+.track:after {content:'';position:absolute;left:50%;inset-block:0;width:2px;background:#9b8553}
+.track.waiting {background:var(--line)}
+.track.waiting i {visibility:hidden}
+@media(prefers-reduced-motion:no-preference){.track i{transition:width .18s ease}}
+@container (max-width:295px){
+  .readings {font-size:.8rem}
+  .readings strong {display:block}
+}
+@container (max-width:190px){
+  .readings {display:grid;gap:0;font-size:.75rem}
+  .readings span {display:flex;justify-content:space-between;gap:3px}
+  .readings {grid-template-columns:1fr}
+}
