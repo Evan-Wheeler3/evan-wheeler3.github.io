@@ -296,7 +296,7 @@ function exercise(m, n, total) {
         <div id="detail"></div><button class="btn main" data-next>${n < total ? 'Next position' : 'Finish'}</button><p class="small soft" style="margin-top:10px">Back in ${plural(saved.days, 'day')}.</p></div>`;
       window.scrollTo(0, 0);
       const extra = tested.filter((t) => ![f.best.move, f.played.move].includes(t.move));
-      momentDetail($('#detail'), m, { asked: extra, plan: ctx.plan && `In this position I chose ${pick.move}. My thinking: ${ctx.plan}` });
+      momentDetail($('#detail'), m, { asked: extra, pick: pick.move, plan: ctx.plan && `In this position I chose ${pick.move}. My thinking: ${ctx.plan}` });
       $('[data-next]').onclick = () => finish(failed);
     };
 
@@ -331,9 +331,9 @@ async function askCoach(kind, facts, question) {
 // What we can say with certainty and no AI.
 function engineOnly(f, kind) {
   const p = f.played, b = f.best;
-  if (kind === 'control') return { what: `${p.move} kept your position healthy.`, why: `Stockfish's main line is ${b.line.join(' ')}.`, steps: [], rule: '' };
+  if (kind === 'control') return { what: `In your game, ${p.move} kept your position healthy.`, why: `Stockfish's main line is ${b.line.join(' ')}.`, steps: [], rule: '' };
   return {
-    what: `You played ${p.move}. Your win chance went from ${f.winChanceBefore} to ${p.winChanceAfter} out of 100.`,
+    what: `In your game you played ${p.move}. Your win chance went from ${f.winChanceBefore} to ${p.winChanceAfter} out of 100.`,
     why: `${p.allowsMateIn ? `It allows mate in ${p.allowsMateIn}` : p.materialChange < 0 ? `It loses about ${-p.materialChange} points of material` : 'It gives up ground without losing material at once'}${p.replyLine.length ? `: ${p.replyLine.join(' ')}` : ''}. Better was ${b.move}${b.mateIn ? `, with mate in ${b.mateIn}` : b.materialChange > 0 ? `, winning about ${b.materialChange} points of material` : ''}.`,
     steps: f.threat ? [`Their threat was ${f.threat.move}.`] : [], rule: THEMES[f.theme].habit,
   };
@@ -344,13 +344,14 @@ const coachHtml = (x) => `<h2>What happened</h2><p>${esc(x.what)}</p><h2>Why</h2
   ${x.steps?.length ? `<h2>How to find it at the board</h2><ol>${x.steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol>` : ''}
   ${x.plan ? `<h2>What to aim for next</h2><p>${esc(x.plan)}</p>` : ''}${x.rule ? `<p class="rule">${esc(x.rule)}</p>` : ''}`;
 
-function momentDetail(el, m, { asked = [], plan = '' } = {}) {
+function momentDetail(el, m, { asked = [], pick = null, plan = '' } = {}) {
   const f = m.facts;
   const lines = [
-    { name: 'Best line', fen: f.fen, san: f.best.line, tone: 'good' },
-    ...(m.kind === 'control' ? [] : [{ name: 'What you played', fen: f.fen, san: [f.played.move, ...f.played.replyLine], tone: 'bad' }]),
+    { name: pick === f.best.move ? `Your pick: ${pick} (best)` : `Best: ${f.best.move}`, fen: f.fen, san: f.best.line, tone: 'good' },
+    ...(f.played.move === f.best.move || (m.kind === 'control' && pick !== f.played.move) ? [] : [{ name: pick === f.played.move ? `Your pick: ${pick} (same as your game)` : `In your game: ${f.played.move}`, fen: f.fen, san: [f.played.move, ...f.played.replyLine], tone: m.kind === 'control' ? 'good' : 'bad' }]),
     ...(f.threat ? [{ name: 'Their threat', fen: passTurn(f.fen), san: f.threat.line, tone: 'bad' }] : []),
-    ...asked.map((a) => ({ name: `Your ${a.move}`, fen: f.fen, san: a.line, tone: 'good' })),
+    ...asked.map((a) => ({ name: a.move === pick ? `Your pick: ${a.move}` : `Also considered: ${a.move}`, fen: f.fen, san: a.line, tone: f.winChanceBefore - a.winChance <= 5 ? 'good' : 'bad' }))
+      .sort((a, b) => b.name.startsWith('Your pick') - a.name.startsWith('Your pick')),
   ];
   el.innerHTML = `<div class="chips" role="tablist" aria-label="Lines">${lines.map((l, i) => `<button class="chip" role="tab" data-line="${i}" aria-selected="${!i}">${esc(l.name)}</button>`).join('')}</div>
     <div class="b"></div><div class="lineplay"><button class="btn" data-step="-1" aria-label="Back one move">‹</button><p class="num"></p><button class="btn" data-step="1" aria-label="Forward one move">›</button></div>
