@@ -20,3 +20,23 @@ test('Brilliant requires top choice and accepted material investment in the supp
  assert.equal(gradeMove(m,pv[0],20,19,pv).label,'Best');
  assert.equal(gradeMove(m,pv[0],65,65,[]).label,'Best');
 });
+
+import {openingTrail,bookMove,openingFromPgn} from './book.js';
+test('Named lines, annotated PGNs and departures',()=>{
+ const c=new Chess();
+ const moves=['e4','e5','Nf3','Nc6','Bb5','a6','Ba4','Nf6','Ke2'].map(s=>c.move(s));
+ const trail=openingTrail(moves);
+ assert.equal(trail[4].name,'C60 · Ruy Lopez');
+ assert.match(trail[5].name,/Morphy Defense/);
+ assert.equal(trail.at(-1).book,false);
+ assert.match(openingFromPgn('1. e4 {clock} c5 2. Nf3 d6 3. d4 cxd4 4. Nxd4 Nf6 5. Nc3 a6'),/B90 · Sicilian Defense: Najdorf/);
+});
+test('Equal positions from different move orders share Book continuations',()=>{
+ const lookup=path=>{
+  const c=new Chess();
+  for(const san of path)c.move(san);
+  return bookMove(c.move('Bg2'));
+ };
+ const a=lookup(['Nf3','d5','g3','Nf6']), b=lookup(['g3','Nf6','Nf3','d5']);
+ assert.ok(a);assert.deepEqual(a,b);
+});

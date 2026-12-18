@@ -1,10 +1,11 @@
-const symbols={Blunder:'??',Miss:'×',Mistake:'?',Good:'✓',Best:'★',Brilliant:'!!'};
+import {bookMove} from './book.js?v=19';
+const symbols={Book:'📖',Blunder:'??',Miss:'×',Mistake:'?',Good:'✓',Best:'★',Brilliant:'!!'};
 export function stamp(mark,compact=false){
  const name=mark?.label;
  if(!Object.hasOwn(symbols,name))return '';
  return `<span class="ratingMark ${name}" title="${name}"><b aria-hidden="true">${symbols[name]}</b><span${compact?' class="sr"':''}>${name}</span></span>`;
 }
-import { lessons } from './lessons.js?v=18';
+import { lessons } from './lessons.js?v=19';
 import { Chess } from './lib/chess.js';
 import { gradeMove, factGrade, passTurn, toSan } from './analyze.js';
 
@@ -128,10 +129,11 @@ export function explore(el, board, getEngine, player, facts, game = null) {
   let visible=true, delayed;
   function annotate(move,mark,arrow,initial){
     guide.replaceChildren();
+    const hit=bookMove(move);
     const primary=move && move.from+move.to;
     const alternative=mark && mark.best.slice(0,4)!==primary;
     const arrows=[];
-    if(primary)arrows.push({uci:primary,tone:mark?.label||'played'});
+    if(primary)arrows.push({uci:primary,tone:mark?.label||(hit?'Book':'played')});
     if(alternative)arrows.push({uci:mark.best,tone:'Best'});
     if(arrow&&!primary)arrows.push({uci:arrow.from+arrow.to,tone:tree[0].tone||'played'});
     if(mark){
@@ -150,6 +152,20 @@ export function explore(el, board, getEngine, player, facts, game = null) {
         guide.append(hint);
       }
     }
+    if(hit){
+      const row=document.createElement('div');
+      row.className='bookRow';
+      row.innerHTML=stamp({label:'Book'});
+      const title=document.createElement('span');
+      title.textContent=hit.name||(!branch.parent&&game?.trail[index-1]?.name)||'Opening theory';
+      row.append(title);
+      guide.prepend(row);
+    }else if(game&&!branch.parent&&index>1&&game.trail[index-2]?.book){
+      const note=document.createElement("small");
+      note.className="bookRow soft";
+      note.textContent="Outside the opening book · Check the engine rating.";
+      guide.prepend(note);
+    }
     board.reviewMark=mark?{square:move.to,html:stamp(mark,true)}:null;
     const toggle=document.createElement('button');
     toggle.className='link';
@@ -166,7 +182,7 @@ export function explore(el, board, getEngine, player, facts, game = null) {
   const legend=document.createElement('details');
   legend.className='gradeKey';
   legend.innerHTML='<summary>Move ratings</summary>'+Object.keys(symbols).map(label=>stamp({label})).join(' ')+
-   '<p>Stockfish estimates from the mover’s side. A star shows the best move from the same position. A miss loses a winning chance or mate. Mistakes cost 10+ win points and blunders 25+. Brilliant marks a top move with a sound-looking sacrifice. Ratings can change with search depth.</p>';
+   '<p>Book means the move appears in the Lichess opening database. A known line can still be risky. Best matches Stockfish’s first choice in this search. Other moves can score equally well. A star shows the top move from the same position. A miss loses a winning chance or mate. Mistakes cost 10+ win points and blunders 25+. Brilliant marks a top move with a sound-looking sacrifice. Ratings can change with search depth.</p>';
   box.append(legend);
 
   function panel(name) {
@@ -197,7 +213,7 @@ export function explore(el, board, getEngine, player, facts, game = null) {
     movesMenu.replaceChildren(new Option('Start position','0'));
     branch.moves.forEach((san,i)=>{
       const part=branch.parent && i>branch.fork?' · Engine':'';
-      movesMenu.add(new Option(moveLabel(i,san)+part+(!branch.parent && game.marks[i]?' '+symbols[game.marks[i].label]+' '+game.marks[i].label:''),String(i+1)));
+      movesMenu.add(new Option(moveLabel(i,san)+part+(!branch.parent&&game.trail[i]?.book?' 📖 Book':'')+(!branch.parent && game.marks[i]?' '+symbols[game.marks[i].label]+' '+game.marks[i].label:''),String(i+1)));
     });
     movesMenu.value=String(index);
     next.disabled=index>=branch.moves.length;

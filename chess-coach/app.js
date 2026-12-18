@@ -1,6 +1,7 @@
-import { explore, consequence, stamp } from './explore.js?v=18';
-import { activity, report, transfer, breakdown } from './journey.js?v=18';
-import { compare, lenses, profile, week, memory } from './studio.js?v=18';
+import { openingTrail } from './book.js?v=19';
+import { explore, consequence, stamp } from './explore.js?v=19';
+import { activity, report, transfer, breakdown } from './journey.js?v=19';
+import { compare, lenses, profile, week, memory } from './studio.js?v=19';
 import { Chess } from './lib/chess.js';
 import { getEngine } from './engine.js';
 import { Board } from './board.js';
@@ -892,7 +893,7 @@ function gameList() {
     ${jobCard()}
     <div class="gameCards">${state.games.slice(page*size,(page+1)*size).map(g=>`<a href="#game" data-game="${esc(g.id)}">
       <span class="tag ${esc(g.result)}">${{win:'Won',loss:'Lost',draw:'Drew'}[g.result]}</span>
-      <span class="grow"><b>${esc(g.color==='w'?g.black:g.white)}</b><small>${esc(formatName(g.time_class))} · ${g.played_at?new Date(g.played_at).toLocaleDateString():'Undated'}</small></span>
+      <span class="grow"><b>${esc(g.color==='w'?g.black:g.white)}</b><small>${esc(formatName(g.time_class))} · ${g.played_at?new Date(g.played_at).toLocaleDateString():'Undated'}</small>${g.opening?'<small class="ecoName">'+esc(g.opening)+'</small>':''}</span>
       <small>${g.analyzed_at?plural(count[g.id]||0,'mistake'):'Replay'}</small> ›</a>`).join('') || '<p>No games here yet. <a href="#setup">Add games</a></p>'}</div>
     ${pages>1?`<div class="pager"><button class="link" data-page="-1" ${page?'':'disabled'}>Previous</button>${page+1} / ${pages}<button class="link" data-page="1" ${page+1===pages?'disabled':''}>Next</button></div>`:''}`;
   const jobPanel=view.querySelector('section.card');
@@ -1006,12 +1007,13 @@ async function gameReview(id,showTurns=false) {
   const c = new Chess(); c.loadPgn(g.pgn);
   const moves = c.history({ verbose: true });
   const mistakes = g.moments.filter((m) => m.kind === 'mistake');
+  const trail=openingTrail(moves);
   const graph = g.summary?.graph || [];
   const marks=[...(g.summary?.marks||[])];
   for(const m of g.moments)marks[m.ply]=factGrade(m.facts);
   const pts = graph.map((w, i) => `${(i / Math.max(1, graph.length - 1)) * 300},${100 - w}`).join(' ');
   view.innerHTML = `<div class="busy"><div class="gamehead"><a href="#games">‹ Games</a><h1>${esc(g.white)} v ${esc(g.black)}</h1></div>
-    <p class="soft small">${esc(g.opening || '')}${/^https:\/\//.test(g.url || '') ? ` <a href="${esc(g.url)}" target="_blank" rel="noopener">Open original</a>` : ''}</p>
+    <p class="soft small">${esc(trail.at(-1)?.name || g.opening || '')}${/^https:\/\//.test(g.url || '') ? ` <a href="${esc(g.url)}" target="_blank" rel="noopener">Open original</a>` : ''}</p>
     <div id="gameViews"><div id="replay"><div id="board"></div><div class="lineplay"><button class="btn" data-go="-1" aria-label="Back one move">‹</button><p class="num" style="text-align:center"></p><button class="btn" data-go="1" aria-label="Forward one move">›</button></div>
     </div><div id="turns">${graph.length ? `<p class="small soft" style="margin:14px 0 4px">Your win chance through the game</p><svg class="graph" viewBox="0 0 300 100" preserveAspectRatio="none" role="img" aria-label="Win chance graph"><line x1="0" x2="300" y1="50" y2="50" stroke="var(--line)" stroke-width="1" vector-effect="non-scaling-stroke"/><polyline points="${pts}" fill="none" stroke="var(--ink)" stroke-width="2" vector-effect="non-scaling-stroke"/>${mistakes.map((m) => `<line x1="${(m.ply / (graph.length - 1)) * 300}" x2="${(m.ply / (graph.length - 1)) * 300}" y1="0" y2="100" stroke="var(--flag)" stroke-width="2" vector-effect="non-scaling-stroke"/>`).join('')}</svg>` : ''}
     <button class="btn main lessonStart" id="practiceGame">${!g.analyzed_at?'Analyze & practice this game':gameLesson(g).repeat?'Replay practice · unscored':'Practice this game'}</button>
@@ -1021,17 +1023,17 @@ async function gameReview(id,showTurns=false) {
     <section id="position" class="busy" hidden><button class="link" id="backTurns">← Turning points</button>
       <strong id="turnTitle"></strong><div id="detail"></div></section>`;
   const board = new Board($('#board'), { orientation: g.color });
-  const review = explore($('#replay'), board, getEngine, g.color, null, {graph,moves,marks});
+  const review = explore($('#replay'), board, getEngine, g.color, null, {graph,moves,marks,trail});
   lenses(board);
   review({fen:moves[0]?.before || c.fen(),san:moves.map(m=>m.san),of:'replay'});
   const game = $('#gameViews').parentElement;
   const position = $('#position');
   const choose=panels($('#gameViews'),'Game review',[['Replay',[$('#replay')]],['Turning points',[$('#turns')]]]);
-  if(g.summary?.marks?.length){
+  if(g.summary?.marks?.length || trail.some(t=>t.book)){
     const counts=document.createElement('div');
     counts.className='gradeCounts';
-    for(const label of ['Blunder','Miss','Mistake','Good','Best','Brilliant']){
-      const plies=moves.flatMap((mv,i)=>mv.color===g.color&&marks[i]?.label===label?[i+1]:[]);
+    for(const label of ['Book','Blunder','Miss','Mistake','Good','Best','Brilliant']){
+      const plies=moves.flatMap((mv,i)=>mv.color===g.color&&(label==='Book'?trail[i].book:marks[i]?.label===label)?[i+1]:[]);
       if(!plies.length)continue;
       let at=0;
       const button=document.createElement('button');
@@ -1046,7 +1048,7 @@ async function gameReview(id,showTurns=false) {
     if(counts.childElementCount){
       const title=document.createElement('p');
       title.className='small soft';
-      title.textContent='Your moves · Tap a rating to cycle through them';
+      title.textContent='Your moves · Tap to cycle. Book can overlap a rating.';
       $('#practiceGame').before(title,counts);
     }
   }

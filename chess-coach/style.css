@@ -386,3 +386,9 @@ body:has(.first) .mast{display:none}
 
 .gradeCounts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,132px),1fr));gap:6px;margin-bottom:12px}
 .gradeCounts button{display:flex;align-items:center;justify-content:space-between;background:var(--card);border:1px solid var(--line);color:var(--ink);border-radius:12px;padding:7px;min-height:44px;cursor:pointer}
+
+.Book{--grade:#cda574}
+.bookRow{display:flex;align-items:center;gap:8px;flex-basis:100%;font-size:.84rem;line-height:1.3}
+.bookRow .ratingMark{flex:none}
+.ecoName{white-space:normal;overflow-wrap:anywhere;line-height:1.3}
+.arrow.Book line{stroke:var(--grade)}.arrow.Book polygon{fill:var(--grade)}
