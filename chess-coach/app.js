@@ -1,6 +1,6 @@
-import { explore, consequence } from './explore.js?v=16';
-import { activity, report, transfer, breakdown } from './journey.js?v=16';
-import { compare, lenses, profile, week, memory } from './studio.js?v=16';
+import { explore, consequence } from './explore.js?v=17';
+import { activity, report, transfer, breakdown } from './journey.js?v=17';
+import { compare, lenses, profile, week, memory } from './studio.js?v=17';
 import { Chess } from './lib/chess.js';
 import { getEngine } from './engine.js';
 import { Board } from './board.js';
@@ -73,6 +73,73 @@ function fold(node,title,open=false) {
 
 // ---------- Start-up and navigation ----------
 
+function firstRun(){
+ const back=location.hash==='#return';
+ const ready=location.hash==='#ready' && all.games.length;
+ const img='knight-192.png';
+ view.innerHTML=`<section class="first">
+ <img width="84" height="84" alt="" src="${img}">
+ ${ready?`<h1>Your games are ready</h1><p>We found ${plural(all.games.length,'game')}. Pick one to replay it, then try a different move on the board.</p>
+ <a class="btn main" href="#games">Explore my games →</a><a class="link" href="#home">Go to home</a>`:
+ back?`<h1>Welcome back</h1>
+<p>Restore games and practice progress from a Chess Coach backup (.json).</p><button class="btn main" id="choose">Choose backup file</button><input hidden type="file" accept=".json,application/json" id="restore">
+ <p class="small">Your Chess.com username can reload public games, but only a backup restores practice progress.</p>
+ <a class="link" href="#home">← Use my username</a>`:
+ `<h1>Welcome to Chess Coach</h1>
+ <p>Turn every game you play into a personalized training session.</p>
+ <form id="guest">
+ <label for="player">Chess.com username</label>
+ <input id="player" type="text" required maxlength="50" autocapitalize="none" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Your username">
+ <small>We’ll find your recent games. No password needed.</small>
+ <button class="btn main">Find my games →</button>
+ </form>
+ <a class="link" href="#return">Returning user?</a>
+ <details><summary>Have a PGN instead?</summary><form id="pgnStart"><label>Your name in the game<input required id="pgnName" type="text"></label><input required aria-label="PGN file" type="file" id="pgnFile"><button class="btn">Import games</button></form></details>`}
+ <div role="status" aria-live="polite"></div></section>`;
+ const status=$('[role=status]',view);
+ if(ready)return;
+ if(back){
+   
+   $('#choose').onclick=()=>$('#restore').click();
+   $('#restore').onchange=async e=>{
+    const file=e.target.files[0];if(!file)return;
+    e.target.value='';
+    try{
+     const raw=await file.text();
+     const b=JSON.parse(raw);
+     if(!b.docs||!Object.keys(b.docs).length)throw Error();
+     await restore(raw);
+     history.replaceState(null,'','#home');location.reload();
+    }catch{status.textContent='Could not restore. Choose a valid Chess Coach JSON backup.'}
+   };
+   return;
+ }
+ 
+ const submit=async e=>{
+  e.preventDefault();
+  const form=e.currentTarget, pgn=form.id==='pgnStart';
+  const name=$(pgn?'#pgnName':'#player').value.trim();
+  if(!name||(!pgn&&!/^[a-z0-9_-]{2,50}$/i.test(name))){status.textContent='Enter your player name. For Chess.com, use just the username.';return;}
+  const panel=form.closest('.first');
+  panel.querySelectorAll('button').forEach(b=>b.disabled=true);
+  status.textContent=pgn?'Reading games…':'Looking up your games…';
+  try{
+   const result=pgn?await fromPgn(await $('#pgnFile').files[0].text(),[name]):
+    await fromChessCom(name.toLowerCase(),{known:new Set()},n=>status.textContent='Found '+plural(n,'game')+'…');
+   if(!panel.isConnected)return;
+   const games=pgn?result.games:result.found;
+   if(!games.length)throw Error(pgn?'No games matched that player name.':'No recent bullet, blitz or rapid games found. Check your username or import a PGN.');
+   await save(games);
+   await api('PUT','settings',pgn?{aliases:[name]}:{username:name,profile:result.profile,syncGap:!!result.missed});
+   await refresh();
+   history.replaceState(null,'','#ready');render();
+   view.focus();window.scrollTo(0,0);
+  }catch(err){status.textContent=err instanceof TypeError?'Could not connect. Check your network and try again.':err.message}
+  finally{panel.querySelectorAll('button').forEach(b=>b.disabled=false)}
+ };
+ $('#guest').onsubmit=$('#pgnStart').onsubmit=submit;
+}
+
 async function start() {
   try {
     const { saved } = await open();
@@ -84,7 +151,7 @@ async function start() {
     return;
   }
   $('#tabs').hidden = false;
-  if (!screens[location.hash.slice(1)]) history.replaceState(null, '', '#home');
+  if (!screens[location.hash.slice(1)] && location.hash!=='#return') history.replaceState(null, '', '#home');
   render();
   checkRelease();
   if (config().username) sync({ quiet: true });
@@ -96,6 +163,13 @@ function render() {
   if (!state) return;
   const name = location.hash.slice(1);
   document.documentElement.dataset.theme = state.settings.theme || 'dark';
+  const fresh=!all.games.length && !all.attempts.length && !config().username;
+  const guided=fresh || (name==='ready' && all.games.length);
+  $('#menu').hidden=guided;
+  if(guided){
+    view.onclick=view.onchange=null;
+    return firstRun();
+  }
   const screen = screens[name] || home;
   for (const a of document.querySelectorAll('#tabs a, .mast a')) {
     const on = a.hash === `#${name === 'game' ? 'games' : name}`;

@@ -12,7 +12,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Chess Coach">
 <meta name="referrer" content="no-referrer">
-<link rel="stylesheet" href="style.css?v=16">
+<link rel="stylesheet" href="style.css?v=17">
 </head>
 <body>
 <!--
@@ -209,7 +209,7 @@ https://github.com/shaack/cm-chessboard
 </svg>
 <header class="mast"><a href="#home"><img src="knight-192.png" width="28" height="28" alt="" style="vertical-align:middle;border-radius:6px"> Chess Coach</a>
 <a href="#setup" hidden id="updateBadge">Update ↑</a>
-<button id="menu" aria-label="Open menu" aria-controls="drawer" aria-haspopup="dialog"><svg width="24" height="24" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 6H21M3 12H21M3 18H21"/></svg></button></header>
+<button hidden id="menu" aria-label="Open menu" aria-controls="drawer" aria-haspopup="dialog"><svg width="24" height="24" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 6H21M3 12H21M3 18H21"/></svg></button></header>
 <dialog id="drawer" aria-label="Menu">
 <div class="heading"><h2>Chess Coach</h2><button aria-label="Close menu" id="closeMenu">×</button></div>
 <nav id="tabs" aria-label="Main">
@@ -223,8 +223,7 @@ https://github.com/shaack/cm-chessboard
 <main id="view" tabindex="-1"><p class="soft">Opening your games…</p></main>
 <div id="toast" role="status"></div>
 <!-- Raise every v= number when any script changes, so phones never mix old and new files. -->
-<script type="importmap">{ "imports": { "./analyze.js": "./analyze.js?v=16", "./backend.js": "./backend.js?v=16", "./board.js": "./board.js?v=16", "./engine.js": "./engine.js?v=16", "./importer.js": "./importer.js?v=16", "./insights.js": "./insights.js?v=16", "./verify.js": "./verify.js?v=16" } }</script>
-<script type="module" src="app.js?v=16"></script>
+<script type="importmap">{ "imports": { "./analyze.js": "./analyze.js?v=17", "./backend.js": "./backend.js?v=17", "./board.js": "./board.js?v=17", "./engine.js": "./engine.js?v=17", "./importer.js": "./importer.js?v=17", "./insights.js": "./insights.js?v=17", "./verify.js": "./verify.js?v=17" } }</script>
+<script type="module" src="app.js?v=17"></script>
 </body>
 </html>
-
