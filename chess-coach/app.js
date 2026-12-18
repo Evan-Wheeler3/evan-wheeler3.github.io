@@ -1,8 +1,8 @@
-import {trainer} from './trainer.js?v=20';
-import { openingTrail, trainerLink } from './book.js?v=20';
-import { explore, consequence, stamp } from './explore.js?v=20';
-import { activity, report, transfer, breakdown } from './journey.js?v=20';
-import { compare, lenses, profile, week, memory } from './studio.js?v=20';
+import {trainer} from './trainer.js?v=21';
+import { openingTrail, trainerLink } from './book.js?v=21';
+import { explore, consequence, stamp } from './explore.js?v=21';
+import { activity, report, transfer, breakdown } from './journey.js?v=21';
+import { compare, lenses, profile, week, memory } from './studio.js?v=21';
 import { Chess } from './lib/chess.js';
 import { getEngine } from './engine.js';
 import { Board } from './board.js';
@@ -895,16 +895,16 @@ let page = 0;
 function gameList() {
   const count = {};
   for (const m of state.moments) if (m.kind === 'mistake') count[m.game_id] = (count[m.game_id] || 0) + 1;
-  const size=5, total=state.games.length, pages=Math.max(1,Math.ceil(total/size));
+  const size=4, total=state.games.length, pages=Math.max(1,Math.ceil(total/size));
   page=Math.min(page,pages-1);
   view.innerHTML=`<div class="heading"><h1>My games</h1><button class="link" id="syncNow">${config().username?'Sync':'Import'}</button></div>
     ${filters()}
-    <p class="soft small">${plural(total,'game')} · Tap a game to replay it or try a move.</p>
+    <p class="soft small">${plural(total,'game')}</p>
     ${jobCard()}
     <div class="gameCards">${state.games.slice(page*size,(page+1)*size).map(g=>`<a href="#game" data-game="${esc(g.id)}">
       <span class="tag ${esc(g.result)}">${{win:'Won',loss:'Lost',draw:'Drew'}[g.result]}</span>
       <span class="grow"><b>${esc(g.color==='w'?g.black:g.white)}</b><small>${esc(formatName(g.time_class))} · ${g.played_at?new Date(g.played_at).toLocaleDateString():'Undated'}</small>${g.opening?'<small class="ecoName">'+esc(g.opening)+'</small>':''}</span>
-      <small>${g.analyzed_at?plural(count[g.id]||0,'mistake'):'Replay'}</small> ›</a>`).join('') || '<p>No games here yet. <a href="#setup">Add games</a></p>'}</div>
+      <small>${g.analyzed_at?plural(count[g.id]||0,'mistake'):'Replay'}</small></a>`).join('') || '<p>No games here yet. <a href="#setup">Add games</a></p>'}</div>
     ${pages>1?`<div class="pager"><button class="link" data-page="-1" ${page?'':'disabled'}>Previous</button>${page+1} / ${pages}<button class="link" data-page="1" ${page+1===pages?'disabled':''}>Next</button></div>`:''}`;
   const jobPanel=view.querySelector('section.card');
   if(jobPanel && !job.running) fold(jobPanel,'Analyze games · '+state.games.filter(g=>!g.analyzed_at).length+' pending');
@@ -1291,22 +1291,22 @@ function home() {
       ${delta==null?'':`<small class="${delta>0?'gain':delta<0?'drop':''}">${delta>0?'+':''}${delta}</small>`}</a>`;
   }).join('');
   view.innerHTML=`<section class="hero profile">
-    <a href="#setup"><span class="avatar">${esc(name==='Welcome'?'♟':name.slice(0,2))}</span> ${user?'Chess.com':'My profile'}</a>
-    <h1>${esc(name)}</h1>
+    <h1><a href="#setup"><span class="avatar">${esc(name==='Welcome'?'♟':name.slice(0,2))}</span> ${esc(name)}</a></h1>
     ${user||all.games.length?`<div>${streak}-day streak · ${thisWeek.filter(a=>a.failed_step==='none').length} solved this week</div>`:
       '<p>Turn every game you play into a personalized training session.</p>'}</section>
-    ${user?`<div class="heading"><h2>Ratings <small>· 7-day change</small></h2><button class="link" id="syncNow">Sync ↻</button></div>
+    ${user?`<div class="heading"><h2>Ratings <small>· 7d</small></h2><button class="link" id="syncNow">Sync ↻</button></div>
       <div class="tiles ratings">${ratings}</div>
-      <small class="stamp">${esc(syncError || (info?.updated?'Updated '+new Date(info.updated).toLocaleString(undefined,{dateStyle:'short',timeStyle:'short'}):'Ratings unavailable'))}</small>`:
-      '<a class="btn main connect" href="#setup">Connect Chess.com or import a PGN</a>'}
-    ${job.running?jobCard():latest?`<button class="latest" id="latest"><span><small>Latest game · ${esc(formatName(latest.time_class))} vs ${esc(opponent(latest))}</small>
-      ${!latest.analyzed_at?'Analyze & practice':gameLesson(latest).repeat?'Replay practice · unscored':'Practice this game'}</span><b>→</b></button>`:''}
-    ${all.games.length?`<div class="tiles actions"><a href="#games"><span>♜</span>My games<small>${all.games.length} saved</small></a>
-      <a href="#train"><span>♞</span>Practice puzzles<small>${due?due+' ready':'Choose a session'}</small></a></div>
-    <details class="fold"><summary>What to work on</summary>
+      <small class="stamp" ${syncError?'':'hidden'}>${esc(syncError || (info?.updated?'Updated '+new Date(info.updated).toLocaleString(undefined,{dateStyle:'short',timeStyle:'short'}):'Ratings unavailable'))}</small>`:
+      '<a class="btn main connect" href="#setup">Connect or import games</a>'}
+    ${job.running?jobCard():''}
+    ${all.games.length?`<div class="squareGrid homeGrid">
+    <button class="square" id="latest" ${job.running?'disabled':''}><i>♚</i><b>Latest game</b><span>vs ${esc(opponent(latest))}</span></button>
+    <a class="square" href="#openings"><i>♞</i><b>Openings</b><span>Learn & recall</span></a>
+    <a class="square" href="#games"><i>♜</i><b>My games</b><span>${all.games.length} saved</span></a>
+    <a class="square" href="#train"><i>♝</i><b>Puzzles</b><span>${due?due+' due':'Practice'}</span></a></div>
+    <details class="fold"><summary>Progress & coaching</summary>
       ${topic?`<h2>${esc(topic.name)}</h2><p>${esc(topic.habit)}</p><a href="#coach">Open coaching plan →</a>`:
-        '<p>Analyze games to find patterns in your mistakes.</p><a href="#games">Find practice positions →</a>'}</details>
-    <details class="fold"><summary>My progress</summary>${report(all)}<a href="#insights">All statistics →</a></details>`:
+        '<p>Analyze games to find patterns in your mistakes.</p><a href="#games">Find practice positions →</a>'}${report(all)}<a href="#insights">All statistics →</a></details>`:
     '<p class="soft">Play on Chess.com, then return here to replay a game, try another move or practice a mistake.</p>'}`;
   view.onclick=e=>{
     wireJob(e);

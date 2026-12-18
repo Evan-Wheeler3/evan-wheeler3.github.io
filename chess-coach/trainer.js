@@ -1,7 +1,7 @@
-import {catalog,bookMove} from './book.js?v=20';
+import {catalog,bookMove} from './book.js?v=21';
 import {Chess} from './lib/chess.js';
 import {Board} from './board.js';
-import {lessons} from './lessons.js?v=20';
+import {lessons} from './lessons.js?v=21';
 
 const clean=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
 const link=l=>'#openings/'+encodeURIComponent(l.path);
@@ -79,99 +79,214 @@ export function explanation(m,line){
  }
  return {why,note:notes[0],squares:attacks.concat(gains.map(p=>p.square))};
 }
-let query='';
+let query='',side='w';
+const family=l=>l.name.slice(6).split(':')[0].trim();
+const short=l=>l.name.split(' · ').slice(1).join(' · ');
+const key=(line,i)=>line.moves.slice(0,i+1).join(' ');
+const stepSet=(line,color)=>line.moves.flatMap((_,i)=>i%2===(color==='w'?0:1)?[{line,i}]:[]);
+export function pool(lines,color,learned,type){
+ const out=new Map();
+ for(const line of lines)for(const t of stepSet(line,color)){
+  const id=key(line,t.i);
+  if(out.has(id)||(type==='learned'&&!learned.has(id))||(type==='new'&&learned.has(id)))continue;
+  out.set(id,t);
+ }
+ const a=[...out.values()];
+ for(let j=a.length-1;j>0;j--){
+  const n=Math.floor(Math.random()*(j+1));[a[j],a[n]]=[a[n],a[j]];
+ }
+ return a;
+}
+export function advance(queue,assisted){
+ const [card,...rest]=queue;
+ if(assisted)rest.push(card);
+ return rest;
+}
+const moveCache=new Map();
+function history(line){
+ if(!moveCache.has(line.path)){
+  if(moveCache.size>=40)moveCache.delete(moveCache.keys().next().value);
+  const c=new Chess();moveCache.set(line.path,line.moves.map(s=>c.move(s)));
+ }
+ return moveCache.get(line.path);
+}
+function brief(line,i){
+ const m=history(line)[i];
+ const note=ideas[key(line,i)]||explanation(m,line.moves.slice(i)).why;
+ return note.split(/(?<=[.!?])\s/)[0];
+}
+const featured=['Ruy Lopez','Italian Game','Sicilian Defense','London System','Caro-Kann Defense','French Defense','English Opening','Queen’s Gambit'];
+const searchIndex=catalog.map(l=>({l,name:clean(l.name),san:clean(l.path)}));
+const popular=featured.map(n=>searchIndex.find(x=>x.name.slice(4)===clean(n)||x.name.endsWith(' '+clean(n)))?.l).filter(Boolean);
 export function trainer(view,{esc,save,progress,back}){
- const $=s=>view.querySelector(s);
  let path='';
  try{path=decodeURIComponent(location.hash.slice('#openings/'.length))}catch{}
  const current=catalog.find(l=>l.path===path);
- const row=l=>`<a class="lineCard" href="${link(l)}"><strong>${esc(l.name)}</strong><small>${progress[l.path]?esc(progress[l.path].result)+' · ':''}${esc(l.moves.slice(0,10).join(' '))}${l.moves.length>10?' …':''}</small></a>`;
- view.innerHTML=`<section class="busy openingLab"><div class="heading"><a href="${current?'#openings':'#home'}">‹ ${current?'All openings':'Home'}</a>${back?'<a href="#game">Return to game</a>':''}</div><div id="lab"></div></section>`;
- const lab=$('#lab');
+ const learned=new Set(progress._moves||[]);
+ const recent=catalog.filter(l=>progress[l.path]).sort((a,b)=>progress[b.path].time-progress[a.path].time);
+ const $=s=>view.querySelector(s);
+ let round=0,board,queue,phase,assisted,errors,total,chunk,practice;
+ const familyLines=current?catalog.filter(l=>family(l)===family(current)):[];
+ const related=current?[...new Set([...catalog.filter(l=>l.path.startsWith(path+' ')),...familyLines,...catalog.filter(l=>l.moves[0]===current.moves[0])])].filter(l=>l!==current):[];
+ view.innerHTML='<section class="busy academy"></section>';
+ const root=$('.academy');
+ function screen(html){
+  round++;
+  root.innerHTML=html;
+  window.scrollTo(0,0);
+ }
+ function later(ms,fn){
+  const ticket=round;
+  setTimeout(()=>{if(root.isConnected&&ticket===round)fn()},ms);
+ }
+ function head(title,exit=false){
+  return `<div class="labTop">${exit?'<button class="link" id="exit">‹ Back</button>':current?'<a href="#openings">‹ Openings</a>':'<a href="#home">‹ Home</a>'}<strong>${esc(title)}</strong>${back?'<a href="#game">Game ↗</a>':'<span></span>'}</div>`;
+ }
+ function icon(i){return ['♞','♝','♜','♛'][i%4]}
+ function tiles(lines,start=0){
+  const subset=lines.slice(start,start+4);
+  $('#results').innerHTML=`<div class="squareGrid">${subset.map((l,i)=>{
+    const count=l.moves.filter((_,j)=>learned.has(key(l,j))).length;
+    return `<a class="square" href="${link(l)}"><span>${l.name.slice(0,3)} · ${count?count+'/'+l.moves.length+' learned':Math.ceil(l.moves.length/2)+' moves'}</span><i>${icon(i)}</i><b>${esc(short(l))}</b></a>`
+  }).join('')}</div>${!subset.length?'<p>No lines found. Try a name or ECO code.</p>':''}
+   ${lines.length>4?`<div class="pager"><button class="link" id="prev" ${start?'':'disabled'}>‹ Prev</button>${1+start/4} / ${Math.ceil(lines.length/4)}<button class="link" id="next" ${start+4>=lines.length?'disabled':''}>Next ›</button></div>`:''}`;
+  if($('#prev')){
+   $('#prev').onclick=()=>tiles(lines,start-4);
+   $('#next').onclick=()=>tiles(lines,start+4);
+  }
+ }
  if(!current){
-  lab.innerHTML=`<h1>Opening trainer</h1><input type="search" aria-label="Search openings" placeholder="Name, ECO code or moves" value="${esc(query)}"><div id="found"></div>`;
-  const search=$('input');
-  const favorites=['Ruy Lopez','Italian Game','Sicilian Defense','French Defense','London System','Caro-Kann Defense','Queen’s Gambit','English Opening'];
-  const index=catalog.map(l=>[l,clean(l.name),clean(l.path)]);
-  function list(start=0){
-   const q=clean(query),notation=clean(query.replace(/\d+\.+/g,' ')),terms=q.split(' ');
-   const recent=catalog.filter(l=>progress[l.path]).sort((a,b)=>progress[b.path].time-progress[a.path].time).slice(0,3);
-   const matches=q?index.filter(([l,n,m])=>terms.every(t=>n.includes(t))||m.startsWith(notation||q)).map(([l])=>l):
-    [...new Set([...recent,...favorites.map(n=>index.find(([,s])=>s.slice(4)===clean(n)||s.endsWith(' '+clean(n)))?.[0]).filter(Boolean),...catalog])];
-   $('#found').innerHTML=`<p class="small soft" role="status">${!catalog.length?'Opening data unavailable. Reload when online.':!matches.length?'No match. Try B90 or Sicilian.':q?matches.length+' lines':start?'Browse all lines':recent.length?'Recently studied and popular lines':'Popular lines'}</p>
-    ${matches.slice(start,start+7).map(row).join('')}
-    ${matches.length>7?`<div class="pager"><button class="link" id="earlier" ${!start?'disabled':''}>Previous</button>${1+start/7} / ${Math.ceil(matches.length/7)}<button class="link" id="later" ${start+7>=matches.length?'disabled':''}>Next</button></div>`:''}`;
-   if($('#later'))for(const [id,d] of [['#later',7],['#earlier',-7]])$(id).onclick=()=>{list(start+d);view.scrollIntoView()};
+  screen(head('Opening trainer')+`<input type="search" aria-label="Find an opening" placeholder="Search openings, moves or ECO" value="${esc(query)}"><div id="results"></div>`);
+  const field=$('input');
+  const list=()=>{
+   query=field.value;
+   const q=clean(query),moves=clean(query.replace(/\d+\.+/g,' ')),terms=q.split(' ');
+   tiles(q?searchIndex.filter(x=>terms.every(t=>x.name.includes(t))||x.san.startsWith(moves||q)).map(x=>x.l):[...new Set([...recent.slice(0,2),...popular,...catalog])]);
+  };
+  field.oninput=list;list();return;
+ }
+ if(current.moves.length<2)side='w';
+ function action(id,glyph,title,sub='',disabled=false){
+  return `<button id="${id}" class="square" ${disabled?'disabled':''}><i>${glyph}</i><b>${esc(title)}</b><span>${esc(sub)}</span></button>`;
+ }
+ function hub(){
+  const cards=stepSet(current,side),done=cards.filter(t=>learned.has(key(current,t.i))).length;
+  screen(head(current.name.slice(0,3))+`<h1>${esc(short(current))}</h1>
+    <div class="switcher"><button id="white" aria-pressed="${side==='w'}">♙ White</button><button id="black" aria-pressed="${side==='b'}" ${current.moves.length===1?'disabled':''}>♟ Black</button></div>
+    <div class="squareGrid">
+    ${action('study','♞',done&&done<cards.length?'Continue':'Learn',done+' / '+cards.length+' moves')}
+    ${action('recall','↻','Recall','This line')}
+    ${action('shuffle','⤨','Shuffle','Whole opening')}
+    ${action('lines','⑂','Variations','Explore lines')}</div>
+    <details class="plan"><summary>Opening plan</summary><p>${esc(themes.find(([re])=>re.test(current.name))?.[1]||'Compare central control, piece activity and king safety before each exchange.')}</p>
+    ${esc(current.moves.map((s,i)=>i%2?s:label(i,s)).join(' '))}</details>`);
+  $('#white').onclick=()=>{side='w';hub()};
+  $('#black').onclick=()=>{side='b';hub()};
+  $('#study').onclick=()=>{
+   const first=cards.findIndex(t=>!learned.has(key(current,t.i)));
+   lesson(first<0?0:Math.floor(first/3)*3);
+  };
+  $('#recall').onclick=()=>begin('Recall',cards);
+  $('#shuffle').onclick=shuffle;
+  $('#lines').onclick=lines;
+ }
+ function lines(){
+  screen(head('Variations',true)+'<div id="results"></div>');
+  $('#exit').onclick=hub;tiles(related);
+ }
+ function shuffle(){
+  screen(head('Shuffle',true)+`<h1>${esc(family(current))}</h1><p class="soft">Up to 8 positions · ${side==='w'?'White':'Black'}</p><div class="squareGrid"></div>`);
+  $('#exit').onclick=hub;
+  for(const [type,title,glyph] of [['learned','Learned','✓'],['new','New','✧'],['all','Mixed','⤨']]){
+   const batch=pool(familyLines,side,learned,type);
+   $('.squareGrid').insertAdjacentHTML('beforeend',action(type,glyph,title,batch.length+' moves',!batch.length));
+   $('#'+type).onclick=()=>{begin('Shuffle',batch.slice(0,8))};
   }
-  search.oninput=()=>{query=search.value;list()};list();return;
  }
- const c=new Chess(),moves=current.moves.map(s=>c.move(s));
- const plan=themes.find(([r])=>r.test(current.name))?.[1]||'Compare control of d4, e4, d5 and e5. Watch for the first pawn exchange that opens a file or diagonal toward a king.';
- const other=catalog.filter(l=>l!==current&&l.path.startsWith(path+' '));
- const related=catalog.map(l=>{let i=0;while(i<moves.length&&l.moves[i]===current.moves[i])i++;return {l,i}}).filter(x=>x.i&&x.i<moves.length&&x.l.moves[x.i]).sort((a,b)=>b.i-a.i);
- const forks=[...new Map(related.map(x=>[x.i+' '+x.l.moves[x.i],x]).reverse()).values()].sort((a,b)=>b.i-a.i).slice(0,6);
- lab.innerHTML=`<h1>${esc(current.name)}</h1>
- <div class="switcher"><button data-mode="learn">Learn</button><button data-mode="w">Play White</button><button data-mode="b" ${moves.length<2?'disabled':''}>Play Black</button></div>
- <div id="lineBoard"></div><div id="step"></div>
- <details class="fold" id="variations"><summary>Variations & continuations</summary><div id="moreLines"></div></details>
- <details class="fold"><summary>Opening plan</summary><p>${esc(plan)}</p></details>`;
- const board=new Board($('#lineBoard'),{orientation:'w'});
- board.updateBalance=()=>{};
- let mode='learn',i=0,hint=false,misses=0,assisted=false;
- function variations(n=5){
-  $('#moreLines').innerHTML=other.slice(0,n).map(row).join('')+(other.length>n?'<button class="link" id="more">More continuations</button>':'')+
-   forks.map(({l,i})=>'<small>Instead of '+esc(label(i,current.moves[i]))+' try '+esc(l.moves[i])+'</small>'+row(l)).join('')+
-   (!other.length&&!forks.length?'<p>Search for another starting move.</p>':'');
-  if($('#more'))$('#more').onclick=()=>variations(n+5);
+ function lesson(start){
+  chunk=start;
+  practice=stepSet(current,side).slice(start,start+3);
+  begin('Learn',practice);
  }
- variations();
- function reset(next){
-  mode=next;board.orientation=mode==='b'?'b':'w';i=mode==='b'?1:0;
-  hint=assisted=false;misses=0;draw();
+ function begin(mode,cards){
+  phase=mode;queue=cards.slice();total=queue.length;errors=0;
+  screen(head(mode,true)+`<div id="caption"></div><progress max="${total}" value="0"></progress><div id="stage"></div><div id="bubble" role="status" aria-live="polite"></div><div id="buttons"></div>`);
+  $('#exit').onclick=hub;
+  board=new Board($('#stage'),{orientation:side});
+  board.updateBalance=()=>{};
+  if(side==='b'&&phase!=='Shuffle'&&queue[0].i===1){
+   const line=queue[0].line;
+   board.show(history(line)[0].before);
+   say('White to move','Watch the first move.');
+   later(1000,()=>reply(line,0,ask));
+  }else ask();
  }
- for(const btn of lab.querySelectorAll('[data-mode]'))btn.onclick=()=>reset(btn.dataset.mode);
- function draw(){
-  for(const btn of lab.querySelectorAll('[data-mode]'))btn.setAttribute('aria-pressed',String(btn.dataset.mode===mode));
-  const learn=mode==='learn',m=moves[i],last=moves[i-1],step=$('#step');
-  const finished=!m;
-  const info=m&&explanation(m,current.moves.slice(i));
-  const marks=last?{[last.from]:'last',[last.to]:'last'}:{};
-  if(m&&(learn||hint))for(const sq of info.squares)marks[sq]='good';
-  board.onMove=finished?null:attempt;
-  board.show(m?.before||last.after,{marks,arrows:m&&(learn||hint)?[{uci:m.from+m.to,tone:'good'}]:[]});
-  if(finished){
-   const result=learn?'Line complete':misses?misses+(misses===1?' retry':' retries'):assisted?'Completed with hints':'Perfect recall';
-   step.innerHTML=`<h2>${result}</h2><p>${esc(plan)}</p><div class="row"><button class="btn main" id="again">${learn?'Practice White':'Try again'}</button><button class="btn" id="branch">Explore lines</button></div>`;
-   $('#again').onclick=()=>reset(learn?'w':mode);
-   $('#branch').onclick=()=>{$('#variations').open=true;$('#variations').scrollIntoView()};
-   save(path,{time:Date.now(),result,mode});return;
-  }
-  step.innerHTML=`<div class="heading"><strong>${learn||hint?esc(label(i,m.san)):mode==='w'?'White to move':'Black to move'}</strong><small>${last?'After '+esc(last.san)+' · ':''}${i+1} / ${moves.length}</small></div>
-    <div role="status" id="cue">${learn||hint?esc(ideas[current.moves.slice(0,i+1).join(' ')]||info.why):esc(cue(m,last))}</div>
-    <div class="row">${learn?`<button class="btn" id="prev" ${i?'':'disabled'}>Previous</button><button class="btn main" id="next">Play ${esc(m.san)} →</button>`:'<button class="btn" id="hint">Show hint</button><button class="btn" id="restart">Restart</button>'}</div>
-    ${learn&&info.note?`<details class="fold"><summary>${esc(info.note.title)}</summary><p>${esc(info.note.text)}</p></details>`:''}
-    ${learn?`<details class="fold"><summary>Full line</summary>${moves.map((x,j)=>'<button class="link" data-at="'+j+'">'+esc(label(j,x.san))+'</button>').join('')}</details>`:''}`;
-  if(learn){
-   $('#prev').onclick=()=>{i--;draw()};
-   $('#next').onclick=()=>{i++;draw()};
-   for(const b of step.querySelectorAll('[data-at]'))b.onclick=()=>{i=Number(b.dataset.at);draw()};
+ function say(title,note){
+  $('#bubble').innerHTML='<strong>'+esc(title)+'</strong> '+esc(note);
+  $('#bubble').getAnimations?.().forEach(a=>a.cancel());
+  if(!matchMedia('(prefers-reduced-motion: reduce)').matches)$('#bubble').animate([{opacity:.45,transform:'translateY(4px)'},{opacity:1,transform:'none'}],{duration:200});
+ }
+ function ask(){
+  if(!queue.length)return finish();
+  assisted=false;
+  const {line,i}=queue[0],moves=history(line),m=moves[i],last=moves[i-1];
+  $('#caption').textContent=short(line);
+  $('progress').value=total-queue.length;
+  board.onMove=attempt;
+  const show=hint=>board.show(m.before,{marks:last?{[last.from]:'last',[last.to]:'last'}:{},arrows:hint?[{uci:m.from+m.to,tone:'good'}]:[]});
+  show(phase==='Learn');
+  const hint=()=>{show(true);say(label(i,m.san),brief(line,i))};
+  if(phase==='Learn')say(label(i,m.san),brief(line,i));
+  else say(side==='w'?'White to play':'Black to play',last?'After '+last.san+' · '+queue.length+' left':'Find the first move.');
+  $('#buttons').innerHTML=phase==='Learn'?'<button class="link" id="why">Why?</button><button class="btn main" id="play">Play '+esc(m.san)+' →</button>':'<button class="link" id="cue">Clue</button><button class="btn" id="hint">Show move</button>';
+  if(phase==='Learn'){
+   $('#why').onclick=()=>say(m.san,explanation(m,line.moves.slice(i)).note?.text||cue(m,last));
+   $('#play').onclick=()=>attempt(m);
   }else{
-   $('#hint').onclick=()=>{hint=assisted=true;draw()};
-   $('#restart').onclick=()=>reset(mode);
+   $('#hint').onclick=()=>{assisted=true;hint()};
+   $('#cue').onclick=()=>say('Look for',cue(m,last));
   }
   function attempt(mv){
    if(mv.san!==m.san){
-    misses++;
+    assisted=true;errors++;
     const test=new Chess(m.before).move(mv.san);
-    const prefix=[...current.moves.slice(0,i),mv.san].join(' ');
-    const alt=catalog.find(l=>l.path===prefix||l.path.startsWith(prefix+' '));
-    $('#cue').innerHTML=esc(mv.san)+(bookMove(test)?' is another book move.':' is outside this line.')+' Try again.'+(alt?' <a href="'+link(alt)+'">Study '+esc(alt.name)+'</a>':'');
+    say(mv.san,bookMove(test)?'Another book move. Try this variation again.':'Try again. '+cue(m,last));
     return;
    }
-   i++;hint=false;
-   if(!learn&&moves[i]&&moves[i].color!==mode)i++;
-   draw();
+   board.onMove=null;$('#buttons').replaceChildren();
+   board.show(m.after,{marks:{[m.from]:'last',[m.to]:'last'}});
+   const repeat=phase!=='Learn'&&assisted;
+   say(m.san,repeat?'We’ll retry this move. '+brief(line,i):brief(line,i));
+   queue=advance(queue,repeat);
+   $('progress').value=total-queue.length;
+   if(phase!=='Learn'&&!repeat){
+    learned.add(key(line,i));
+    save('_moves',[...learned]);
+   }
+   const next=queue[0];
+   const follow=moves[i+1]&&phase!=='Shuffle'&&(!next||next.i===i+2||phase==='Learn'||repeat);
+   later(1000,()=>follow?reply(line,i+1,ask):ask());
   }
  }
- reset('learn');
+ function reply(line,i,done){
+  const m=history(line)[i];
+  board.onMove=null;
+  board.show(m.after,{marks:{[m.from]:'last',[m.to]:'last'}});
+  say(m.san,brief(line,i));
+  later(1500,done);
+ }
+ function finish(){
+  if(phase==='Learn')return begin('Practice',practice);
+  const more=phase==='Practice'&&chunk+practice.length<stepSet(current,side).length;
+  if(phase!=='Shuffle')save(path,{time:Date.now(),mode:side,result:'Recalled'});
+  const next=related.find(l=>family(l)===family(current)&&l.moves.length>(side==='b'?1:0)&&stepSet(l,side).some(t=>!learned.has(key(l,t.i))));
+  screen(head('Complete',true)+`<h1>${total} / ${total} recalled</h1><p class="soft">${errors?'All misses cleared.':'Round complete.'}</p>
+    <div class="squareGrid">${action('forward','→',more?'Next lesson':phase==='Shuffle'?'Shuffle again':next?'New line':'Explore lines',more?'Keep going':phase==='Shuffle'?'Choose a pool':next?short(next):'Choose a variation')}
+    ${action('repeat','↻','Recall again','This line')}${action('mix','⤨','Shuffle','Whole opening')}${action('browse','⑂','Variations')}</div>`);
+  $('#exit').onclick=hub;
+  $('#forward').onclick=()=>{if(more)lesson(chunk+3);else if(phase==='Shuffle')shuffle();else if(next)location.hash=link(next);else lines()};
+  $('#repeat').onclick=()=>begin('Recall',stepSet(current,side));
+  $('#mix').onclick=shuffle;$('#browse').onclick=lines;
+ }
+ hub();
 }

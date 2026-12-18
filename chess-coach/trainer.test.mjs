@@ -19,3 +19,23 @@ test('Build legal lessons for captures, checks and castling',()=>{
   sans.forEach((s,i)=>assert.ok(explanation(c.move(s),sans.slice(i)).why));
  }
 });
+
+import {pool,advance} from './trainer.js';
+test('Missed or revealed moves must be recalled without help before the round ends',()=>{
+ let q=advance(['a','b'],true);
+ assert.deepEqual(q,['b','a']);
+ q=advance(q,false);
+ assert.deepEqual(advance(q,true),['a']);
+ assert.deepEqual(advance(q,false),[]);
+});
+test('Opening shuffle separates learned and new moves for each side and removes shared prefixes',()=>{
+ const lines=catalog.filter(l=>l.name.includes('Ruy Lopez'));
+ const learned=new Set(['e4','e4 e5']);
+ const known=pool(lines,'w',learned,'learned');
+ assert.equal(known.length,1);
+ const fresh=pool(lines,'w',learned,'new');
+ assert.ok(fresh.length>10);
+ assert.ok(fresh.every(t=>t.i>0&&t.i%2===0));
+ assert.equal(pool(lines,'w',learned,'all').length,known.length+fresh.length);
+ assert.ok(pool(lines,'b',learned,'all').every(t=>t.i%2===1));
+});
