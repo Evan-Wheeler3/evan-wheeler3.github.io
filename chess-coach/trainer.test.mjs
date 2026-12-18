@@ -39,3 +39,22 @@ test('Opening shuffle separates learned and new moves for each side and removes 
  assert.equal(pool(lines,'w',learned,'all').length,known.length+fresh.length);
  assert.ok(pool(lines,'b',learned,'all').every(t=>t.i%2===1));
 });
+
+import {courses,schedule} from './courses.js';
+test('Course lines are legal and checkpoints belong to the training side',()=>{
+ const ids=new Set();
+ for(const course of courses)for(const ch of course.chapters){
+  const c=new Chess(),moves=ch.moves.map(s=>c.move(s));
+  assert.equal(moves.at(-1).color,course.side);
+  assert.ok(ch.right!==ch.wrong);
+  assert.ok(!ids.has(ch.id));ids.add(ch.id);
+  for(const [i,m] of moves.entries())assert.ok(explanation(m,ch.moves.slice(i)).why);
+ }
+ assert.equal(ids.size,12);
+});
+test('Clean recalls space reviews apart, assisted drills reset the interval',()=>{
+ const first=schedule(null,true,0);
+ assert.equal(first.due,86400000);
+ assert.equal(schedule(first,true,0).due,3*86400000);
+ assert.equal(schedule(first,false,0).due,600000);
+});

@@ -1,3 +1,4 @@
+import {courses,schedule} from './courses.js?v=23';
 import {catalog,bookMove} from './book.js?v=21';
 import {Chess} from './lib/chess.js';
 import {Board} from './board.js';
@@ -121,7 +122,9 @@ const popular=featured.map(n=>searchIndex.find(x=>x.name.slice(4)===clean(n)||x.
 export function trainer(view,{esc,save,progress,back}){
  let path='';
  try{path=decodeURIComponent(location.hash.slice('#openings/'.length))}catch{}
- const current=catalog.find(l=>l.path===path);
+ const course=courses.find(c=>path==='course-'+c.id||c.chapters.some(l=>path==='lesson-'+l.id));
+ const chapter=course?.chapters.find(l=>path==='lesson-'+l.id);
+ const current=chapter||course?.chapters[0]||catalog.find(l=>l.path===path);
  const learned=new Set(progress._moves||[]);
  const recent=catalog.filter(l=>progress[l.path]).sort((a,b)=>progress[b.path].time-progress[a.path].time);
  const $=s=>view.querySelector(s);
@@ -155,13 +158,116 @@ export function trainer(view,{esc,save,progress,back}){
    $('#next').onclick=()=>tiles(lines,start+4);
   }
  }
+ const records=progress._courses||{};
+ const completed=c=>c.chapters.filter(l=>records[l.id]).length;
+ const due=c=>c.chapters.filter(l=>records[l.id]?.due<=Date.now()).sort((a,b)=>records[a.id].due-records[b.id].due);
+ const courseLink=c=>'#openings/course-'+c.id;
+ const chapterLink=l=>'#openings/lesson-'+l.id;
+ const library=()=>{
+  const order=courses.slice().sort((a,b)=>Number(!!due(b).length)-Number(!!due(a).length)||
+   Math.max(0,...b.chapters.map(x=>records[x.id]?.at||0))-Math.max(0,...a.chapters.map(x=>records[x.id]?.at||0)));
+  $('#results').innerHTML='<div class="squareGrid courses">'+order.map((c,i)=>
+   `<a class="square" href="${courseLink(c)}"><span>${c.side==='w'?'White':'Black'} · ${due(c).length?due(c).length+' due':completed(c)+'/3'}</span><i>${icon(i)}</i><b>${esc(c.name)}</b></a>`).join('')+'</div><button class="link" id="browseBook">Browse all openings →</button>';
+  $('#browseBook').onclick=()=>tiles([...new Set([...recent.slice(0,2),...popular,...catalog])]);
+ };
+ let missed;
+ const studied=()=>course.chapters.filter(l=>records[l.id]);
+ function mix(){
+  const cards=studied().map(line=>({line,i:line.moves.length-1}));
+  for(let j=cards.length-1;j>0;j--){
+   const n=Math.floor(Math.random()*(j+1));[cards[j],cards[n]]=[cards[n],cards[j]];
+  }
+  missed=new Set();
+  begin('Recognize',cards);
+ }
+ function mixResult(){
+  screen(head('Mixed review',true)+`<h1>${total-missed.size} / ${total} on the first try</h1>
+    <p class="soft">${missed.size?'You replayed every miss.':'All positions recognized.'}</p>
+    <div class="path23">${studied().map(l=>`<a href="${chapterLink(l)}"><b>${missed.has(l.id)?'↻':'✓'}</b><span>${esc(l.title)}<small>${esc(l.moves.slice(-2).join(' → '))}</small></span>›</a>`).join('')}</div>
+    <button class="btn main" id="againMix">Shuffle again</button>`);
+  $('#exit').onclick=roadmap;
+  $('#againMix').onclick=mix;
+ }
+
+ function roadmap(){
+  const target=due(course)[0]||course.chapters.find(l=>!records[l.id])||course.chapters[0];
+  screen(head('Course')+`<h1>${esc(course.name)}</h1><p class="soft">${esc(course.goal)}</p>
+    <a class="courseLead" href="${chapterLink(target)}"><small>${due(course).length?'Review due':completed(course)===3?'Revisit':completed(course)?'Continue':'Start here'} · Play ${side==='w'?'White':'Black'}</small><strong>${esc(target.title)} →</strong></a>
+    <div class="path23">${course.chapters.map((l,i)=>`<a href="${chapterLink(l)}"><b>${records[l.id]?'✓':i+1}</b><span>${esc(l.title)}<small>${records[l.id]?(records[l.id].due<=Date.now()?'Review due':'Review '+new Date(records[l.id].due).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})):stepSet(l,side).length+' moves'}</small></span>›</a>`).join('')}</div>
+    ${completed(course)>=2?'<button class="btn" id="mixCourse">Mix learned positions</button>':''}
+    <a class="link" href="#openings">All openings</a>`);
+  if($('#mixCourse'))$('#mixCourse').onclick=mix;
+ }
+ function startCourse(){
+  if(!chapter)return roadmap();
+  const cards=stepSet(chapter,side);
+  const prior=course.chapters.filter(l=>l!==chapter&&records[l.id]);
+  const fresh=cards.filter(t=>!prior.some(l=>key(l,t.i)===key(chapter,t.i)));
+  const lessonCards=fresh.length?fresh:cards;
+  const start=lessonCards[0].i;
+  const last=history(chapter)[start-1];
+  screen(head('Chapter '+(course.chapters.indexOf(chapter)+1),true)+`<h1>${esc(chapter.title)}</h1>
+   <div id="stage"></div><div id="bubble"><strong>${last?'After '+esc(last.san):'White to move'}</strong> ${esc(chapter.goal)}</div>
+   <button class="btn main" id="take">${records[chapter.id]?'Review from memory':'Learn as '+(side==='w'?'White':'Black')}</button>
+   ${records[chapter.id]?'<button class="link" id="studyAgain">Study again</button>':''}`);
+  $('#exit').onclick=()=>location.hash=courseLink(course);
+  board=new Board($('#stage'),{orientation:side});board.updateBalance=()=>{};
+  board.show(history(chapter)[start].before,{marks:last?{[last.from]:'last',[last.to]:'last'}:{}});
+  const study=()=>begin('Learn',lessonCards);
+  $('#take').onclick=records[chapter.id]?drill:study;
+  if($('#studyAgain'))$('#studyAgain').onclick=study;
+ }
+ function checkPlan(){
+  const final=history(chapter).at(-1);
+  screen(head('Check the idea',true)+`<div id="stage"></div><div id="bubble" role="status">${esc(chapter.question)}</div><div id="quiz"></div>`);
+  $('#exit').onclick=startCourse;
+  board=new Board($('#stage'),{orientation:side});board.updateBalance=()=>{};
+  board.show(final.before);
+  const choices=[chapter.right,chapter.wrong];
+  if(Math.random()<.5)choices.reverse();
+  for(const answer of choices){
+   const b=document.createElement('button');b.className='btn';b.textContent=answer;
+   $('#quiz').append(b);
+   b.onclick=()=>{
+    if(answer!==chapter.right){b.disabled=true;return say('Try again',cue(final,history(chapter).at(-2)))}
+    board.show(final.before,{arrows:[{uci:final.from+final.to,tone:'good'}]});
+    say('Exactly.',chapter.why);
+    $('#quiz').innerHTML='<button class="btn main" id="drill">Drill from the start →</button>';
+    $('#drill').onclick=drill;
+   };
+  }
+ }
+ function drill(){
+  missed=new Set();
+  begin('Line drill',stepSet(chapter,side));
+ }
+ function report(){
+  const next=course.chapters.find(l=>l!==chapter&&!records[l.id]);
+  const perfect=total-missed.size;
+  const entry=schedule(records[chapter.id],!missed.size);
+  records[chapter.id]=entry;
+  save('_courses',{...records});
+  const wait=entry.level?['','tomorrow','in 3 days','in 7 days','in 14 days'][entry.level]:'in 10 minutes';
+  screen(head('Chapter complete',true)+`<h1>${esc(chapter.title)}</h1>
+    <div class="courseLead"><small>First try · No clues</small><strong>${perfect} of ${total} moves</strong>
+    <div class="pips">${stepSet(chapter,side).map(t=>'<span class="'+(missed.has(t.i)?'retried':'')+'">'+esc(label(t.i,chapter.moves[t.i]))+'</span>').join('')}</div></div>
+    <p>${missed.size?'Gold moves needed help. You got them on retry.':'Every move recalled.'} Review ${wait}.</p>
+    <p class="soft">${esc(chapter.why)}</p>
+    <a class="btn main" href="${next?chapterLink(next):courseLink(course)}">${next?'Next · '+esc(next.title):'Course overview'} →</a>
+    <button class="link" id="redo">Repeat drill</button>`);
+  $('#exit').onclick=()=>location.hash=courseLink(course);
+  $('#redo').onclick=drill;
+ }
+ if(course){side=course.side;return startCourse()}
  if(!current){
-  screen(head('Opening trainer')+`<input type="search" aria-label="Find an opening" placeholder="Search openings, moves or ECO" value="${esc(query)}"><div id="results"></div>`);
+  screen(head('Opening trainer')+`<input type="search" aria-label="Find an opening" placeholder="Search openings, moves or ECO" value=""><div id="results"></div>`);
   const field=$('input');
+  query='';
   const list=()=>{
    query=field.value;
    const q=clean(query),moves=clean(query.replace(/\d+\.+/g,' ')),terms=q.split(' ');
-   tiles(q?searchIndex.filter(x=>terms.every(t=>x.name.includes(t))||x.san.startsWith(moves||q)).map(x=>x.l):[...new Set([...recent.slice(0,2),...popular,...catalog])]);
+   if(!q)return library();
+   tiles(searchIndex.filter(x=>terms.every(t=>x.name.includes(t))||x.san.startsWith(moves||q)).map(x=>x.l));
   };
   field.oninput=list;list();return;
  }
@@ -170,9 +276,12 @@ export function trainer(view,{esc,save,progress,back}){
   return `<button id="${id}" class="square" ${disabled?'disabled':''}><i>${glyph}</i><b>${esc(title)}</b><span>${esc(sub)}</span></button>`;
  }
  function hub(){
+  if(course)return startCourse();
+  const courseMatch=courses.find(c=>short(current).startsWith(c.name));
   const cards=stepSet(current,side),done=cards.filter(t=>learned.has(key(current,t.i))).length;
   screen(head(current.name.slice(0,3))+`<h1>${esc(short(current))}</h1>
-    <div class="switcher"><button id="white" aria-pressed="${side==='w'}">♙ White</button><button id="black" aria-pressed="${side==='b'}" ${current.moves.length===1?'disabled':''}>♟ Black</button></div>
+    ${courseMatch?'<a class="guideLink" href="'+courseLink(courseMatch)+'">Guided course · '+completed(courseMatch)+'/3 chapters →</a>':''}
+    <div class="switcher"><button id="white"  aria-pressed="${side==='w'}">♙ White</button><button id="black" aria-pressed="${side==='b'}" ${current.moves.length===1?'disabled':''}>♟ Black</button></div>
     <div class="squareGrid">
     ${action('study','♞',done&&done<cards.length?'Continue':'Learn',done+' / '+cards.length+' moves')}
     ${action('recall','↻','Recall','This line')}
@@ -211,10 +320,10 @@ export function trainer(view,{esc,save,progress,back}){
  function begin(mode,cards){
   phase=mode;queue=cards.slice();total=queue.length;errors=0;
   screen(head(mode,true)+`<div id="caption"></div><progress max="${total}" value="0"></progress><div id="stage"></div><div id="bubble" role="status" aria-live="polite"></div><div id="buttons"></div>`);
-  $('#exit').onclick=hub;
+  $('#exit').onclick=phase==='Recognize'?roadmap:hub;
   board=new Board($('#stage'),{orientation:side});
   board.updateBalance=()=>{};
-  if(side==='b'&&phase!=='Shuffle'&&queue[0].i===1){
+  if(side==='b'&&phase!=='Shuffle'&&phase!=='Recognize'&&queue[0].i===1){
    const line=queue[0].line;
    board.show(history(line)[0].before);
    say('White to move','Watch the first move.');
@@ -230,7 +339,7 @@ export function trainer(view,{esc,save,progress,back}){
   if(!queue.length)return finish();
   assisted=false;
   const {line,i}=queue[0],moves=history(line),m=moves[i],last=moves[i-1];
-  $('#caption').textContent=short(line);
+  $('#caption').textContent=phase==='Recognize'?'Find the response':course&&phase==='Line drill'?'Recall · '+(total-queue.length+1)+' / '+total:short(line);
   $('progress').value=total-queue.length;
   board.onMove=attempt;
   const show=hint=>board.show(m.before,{marks:last?{[last.from]:'last',[last.to]:'last'}:{},arrows:hint?[{uci:m.from+m.to,tone:'good'}]:[]});
@@ -244,7 +353,7 @@ export function trainer(view,{esc,save,progress,back}){
    $('#play').onclick=()=>attempt(m);
   }else{
    $('#hint').onclick=()=>{assisted=true;hint()};
-   $('#cue').onclick=()=>say('Look for',cue(m,last));
+   $('#cue').onclick=()=>{if(course)assisted=true;say('Look for',cue(m,last))};
   }
   function attempt(mv){
    if(mv.san!==m.san){
@@ -257,6 +366,7 @@ export function trainer(view,{esc,save,progress,back}){
    board.show(m.after,{marks:{[m.from]:'last',[m.to]:'last'}});
    const repeat=phase!=='Learn'&&assisted;
    say(m.san,repeat?'We’ll retry this move. '+brief(line,i):brief(line,i));
+   if(course&&repeat)missed.add(phase==='Recognize'?line.id:i);
    queue=advance(queue,repeat);
    $('progress').value=total-queue.length;
    if(phase!=='Learn'&&!repeat){
@@ -264,7 +374,7 @@ export function trainer(view,{esc,save,progress,back}){
     save('_moves',[...learned]);
    }
    const next=queue[0];
-   const follow=moves[i+1]&&phase!=='Shuffle'&&(!next||next.i===i+2||phase==='Learn'||repeat);
+   const follow=moves[i+1]&&phase!=='Recognize'&&phase!=='Shuffle'&&(!next||next.i===i+2||phase==='Learn'||repeat);
    later(1000,()=>follow?reply(line,i+1,ask):ask());
   }
  }
@@ -276,12 +386,14 @@ export function trainer(view,{esc,save,progress,back}){
   const next=document.createElement('button');
   next.className='btn main';
   next.id='nextMove';
-  next.textContent=queue.length?'Next move →':phase==='Learn'?'Start practice →':'See results →';
+  next.textContent=queue.length?'Next move →':phase==='Learn'?(course?'Check the idea →':'Start practice →'):'See results →';
   next.style.flex='1';
   next.onclick=()=>{next.disabled=true;done()};
   $('#buttons').replaceChildren(next);
  }
  function finish(){
+  if(phase==='Recognize')return mixResult();
+  if(course)return phase==='Learn'?checkPlan():report();
   if(phase==='Learn')return begin('Practice',practice);
   const more=phase==='Practice'&&chunk+practice.length<stepSet(current,side).length;
   if(phase!=='Shuffle')save(path,{time:Date.now(),mode:side,result:'Recalled'});

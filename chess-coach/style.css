@@ -448,3 +448,17 @@ body:has(.academy #stage) main{padding-top:max(6px,env(safe-area-inset-top));pad
 .homeGrid{max-width:min(100%,48svh,460px)}
 .homeGrid .square{min-height:124px}
 @media(max-height:730px){.homeGrid .square{padding:11px}.homeGrid .square i{font-size:1.85rem!important}.homeGrid{margin:9px auto}.hero.profile{padding:10px 14px}}
+.courseLead{display:grid;gap:6px;border-radius:22px;padding:20px;background:linear-gradient(125deg,#98f3ce,#57cfae);color:#123b33;text-decoration:none;margin:16px 0}
+.courseLead strong{font-size:1.22rem}
+.path23 a{display:flex;align-items:center;gap:14px;color:var(--ink);text-decoration:none;padding:16px 0;border-bottom:1px solid var(--line);font-weight:650}
+.path23 b{display:grid;place-items:center;width:42px;height:42px;background:var(--card);border-radius:50%;color:var(--navy)}
+.path23 span{flex:1}
+.path23 small{display:block;color:var(--soft);font-weight:400;margin-top:3px}
+.academy #quiz{display:grid;gap:8px}
+#quiz .btn{white-space:normal;min-height:46px;text-align:left}
+.academy>#take,.academy>a.btn{width:100%;margin-top:8px}
+.academy>.link,.guideLink{display:block;text-align:center;margin:12px auto}
+.pips{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.pips span{background:#135548;color:white;border-radius:10px;padding:6px 9px}
+.pips .retried{background:#ffda87;color:#443009}
+#mixCourse,#againMix{width:100%;margin-top:14px}
