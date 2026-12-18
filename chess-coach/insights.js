@@ -79,3 +79,19 @@ export function library(moments, now = Date.now()) {
   const mastered = moments.filter(m => m.streak >= 3).length;
   return { fresh, review, mastered, ready: fresh + review };
 }
+
+// A game lesson never borrows puzzles from another game. Keep reviews distinct
+// from extra practice so replaying a familiar answer cannot increase mastery.
+export function gameLesson(game, now=Date.now()) {
+  const ranked = [...(game.moments || [])].sort((a,b)=>
+    Number(a.kind==='control')-Number(b.kind==='control') || b.win_loss-a.win_loss || a.ply-b.ply);
+  const ready = ranked.filter(m=>!m.due_at || m.due_at<=now);
+  const pool = ready.length ? ready : ranked;
+  return {ids:pool.slice(0,3).map(m=>m.id), remaining:Math.max(0,ready.length-3),
+    repeat:!ready.length && !!ranked.length};
+}
+
+export function earlierPattern(games,game,theme) {
+  const earlier=games.filter(g=>g.analyzed_at && !g.summary?.error && g.played_at && g.played_at<game.played_at && g.time_class===game.time_class).slice(0,10);
+  return {total:earlier.length,hits:earlier.filter(g=>g.moments?.some(m=>m.kind==='mistake' && m.theme===theme)).length};
+}

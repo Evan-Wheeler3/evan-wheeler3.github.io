@@ -1,4 +1,4 @@
-import { lessons } from './lessons.js?v=14';
+import { lessons } from './lessons.js?v=15';
 import { Chess } from './lib/chess.js';
 import { passTurn, toSan } from './analyze.js';
 

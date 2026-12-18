@@ -191,13 +191,21 @@ export async function analyzeGame(engine, game, onProgress = () => {}) {
     return time != null && time < Math.max(20, base * 0.1);
   });
   const moments = [];
+  // A quiet game can still teach a good decision. Prefer a real choice later
+  // in the game over a forced reply or a book move on the first turn.
+  const fallback = mine.filter(({i,m})=>i>0 && new Chess(m.before).moves().length>1)
+    .sort((a,b)=>Number(!!b.m.san.endsWith('#'))-Number(!!a.m.san.endsWith('#')) ||
+       Math.abs(a.loss)-Math.abs(b.loss) || b.i-a.i)[0];
   const jobs = [...suspects.map((s) => [s, 'mistake']), ...(control ? [[control, 'control']] : [])];
-  for (const [n, [{ m, i }, kind]] of jobs.entries()) {
+  if(fallback && fallback!==control && !suspects.includes(fallback)) jobs.push([fallback,'fallback']);
+  for (const [n, [{ m, i }, type]] of jobs.entries()) {
+    if(type==='fallback' && moments.length) break;
     const facts = await studyPosition(engine, m.before, m.san);
     const loss = facts.winChanceBefore - facts.played.winChanceAfter;
     onProgress(0.75 + 0.25 * ((n + 1) / jobs.length));
     // The deeper look has the final say.
-    if (kind === 'mistake' ? loss < MISTAKE : loss > 3) continue;
+    const kind=loss>=MISTAKE?'mistake':'control';
+    if(kind==='control' && (loss>3 || type==='mistake' && moments.length)) continue;
     const pos = new Chess(m.before);
     const phase = phaseOf(pos, i);
     const clock = clocks.get(m.after) ?? null;
@@ -228,6 +236,6 @@ export async function analyzeGame(engine, game, onProgress = () => {}) {
     if (sig && !run) run = { sig, from: i };
   }
 
-  return { summary: { pressure, moves: Math.ceil(moves.length / 2), graph: win.map(round), endgames }, moments };
+  return { summary: { lessonChecked:true, pressure, moves: Math.ceil(moves.length / 2), graph: win.map(round), endgames }, moments };
 }
 

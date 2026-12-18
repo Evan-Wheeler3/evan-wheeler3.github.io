@@ -1,13 +1,13 @@
-import { explore } from './explore.js?v=14';
-import { activity, report, transfer, breakdown } from './journey.js?v=14';
-import { compare, lenses, profile, week, memory } from './studio.js?v=14';
+import { explore } from './explore.js?v=15';
+import { activity, report, transfer, breakdown } from './journey.js?v=15';
+import { compare, lenses, profile, week, memory } from './studio.js?v=15';
 import { Chess } from './lib/chess.js';
 import { getEngine } from './engine.js';
 import { Board } from './board.js';
 import { analyzeGame, passTurn, swing, toSan, THEMES } from './analyze.js';
 import { formats, weeklyDelta, fromChessCom, fromPgn } from './importer.js';
 import { open, api, backup, restore, aiKey, AI_MODEL } from './backend.js';
-import { habits, endgameTable, openingTable, session, library } from './insights.js';
+import { gameLesson, earlierPattern, habits, endgameTable, openingTable, session, library } from './insights.js';
 import { findProblems } from './verify.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -91,7 +91,7 @@ async function start() {
 }
 
 let openGame = null;
-const screens = { home, coach, train: trainHome, insights, games: gameList, game: gameReview, setup };
+const screens = { lesson, home, coach, train: trainHome, insights, games: gameList, game: gameReview, setup };
 function render() {
   if (!state) return;
   const name = location.hash.slice(1);
@@ -102,7 +102,11 @@ function render() {
     on ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current');
   }
   view.onclick = view.onchange = null;
-  screen(openGame);
+  if(screen===lesson) {
+    lesson().catch(err=>{
+      if(location.hash==='#lesson') view.innerHTML=`<p>${esc(err.message)}</p><a href="#games">Back to games</a>`;
+    });
+  } else screen(openGame);
 }
 window.addEventListener('hashchange', () => { render(); window.scrollTo(0, 0); view.focus({ preventScroll: true }); });
 
@@ -158,7 +162,8 @@ const rerenderIfIdle = () => { if (!view.querySelector('.busy,details[open]') &&
 const job = { running: false, stop: false, done: 0, total: 0, part: 0 };
 async function analyzeAll(count,onlyId=null) {
   if (job.running) return;
-  const queue = state.games.filter((g) => !g.analyzed_at && (!onlyId || g.id===onlyId)).slice(0, count);
+  const queue = onlyId ? all.games.filter(g=>g.id===onlyId && !g.moments?.length) :
+    state.games.filter(g=>!g.analyzed_at).slice(0,count);
   Object.assign(job, { running: true, stop: false, done: 0, total: queue.length, part: 0 });
   let lock = null;
   try { lock = await navigator.wakeLock?.request('screen'); } catch { /* not supported */ }
@@ -170,7 +175,7 @@ async function analyzeAll(count,onlyId=null) {
       const game = await api('GET', `games/${enc(g.id)}`);
       let result;
       try { result = await analyzeGame(getEngine(), game, (p) => { job.part = p; paintJob(); }); }
-      catch (err) { if (err.engineFailure || err.name==='SecurityError') throw err; console.warn('Skipped a game', g.id, err); result = { summary: { error: true, endgames: [], graph: [] }, moments: [] }; }
+      catch (err) { if (onlyId || err.engineFailure || err.name==='SecurityError') throw err; console.warn('Skipped a game', g.id, err); result = { summary: { error: true, endgames: [], graph: [] }, moments: [] }; }
       await api('PUT', `games/${enc(g.id)}/analysis`, result);
       job.done++; job.part = 0;
       await refresh();
@@ -211,7 +216,7 @@ const TIP = {
   search: 'before you settle on a move, run through every check and capture you have.',
   choice: 'once you like a move, picture their best reply before you play it.',
 };
-const STEP = { threat: 'Spotting the threat', search: 'Finding the candidate move', choice: 'Choosing between candidates' };
+const STEP = { quick: 'Quick puzzle decisions', threat: 'Spotting the threat', search: 'Finding the candidate move', choice: 'Choosing between candidates' };
 
 function sessionSize() {
   const {lengthMode = '6', customLength = 10} = state.settings;
@@ -330,7 +335,8 @@ async function runSession(ids, target = null) {
 }
 
 // One position: threat, candidates, choice, then the reveal. Resolves to the step that failed, or null if you quit.
-function exercise(m, n, total) {
+function exercise(m, n, total, lessonMode=null) {
+  let quick=!!lessonMode;
   const f = m.facts;
   const color = f.you[0];
   const ctx = { threatOk: true, threatGuess: null, candidates: [], plan: '' };
@@ -385,7 +391,7 @@ function exercise(m, n, total) {
       let chosen = ctx.candidates.length === 1 ? ctx.candidates[0] : null;
       frame(3, 'Which one, and why?', 'For each move, picture their best reply. Then commit.',
         `<div class="chips">${ctx.candidates.map((c) => `<button class="chip" data-san="${esc(c.san)}" aria-pressed="${c === chosen}">${esc(c.san)}</button>`).join('')}</div>
-        <label for="plan">Your idea <span class="soft small">(optional, the coach replies to it)</span></label><textarea id="plan" maxlength="500" placeholder="I want to…"></textarea>
+        <label for="plan">Your idea <span class="soft small">(optional, ask for feedback in Coach)</span></label><textarea id="plan" maxlength="500" placeholder="I want to…"></textarea>
         <div class="row"><button class="btn" data-back>Back</button><button class="btn main" data-commit ${chosen ? '' : 'disabled'}>Commit</button></div>`);
       const board = new Board($('#board'), { orientation: color });
       const paint = () => board.show(f.fen, { savedWin:f.winChanceBefore, marks: last, arrows: chosen ? [{ uci: chosen.from + chosen.to, tone: 'good' }] : [] });
@@ -411,9 +417,9 @@ function exercise(m, n, total) {
       for (const c of ctx.candidates) tested.push(await testMove(f, c.san));
       const good = (t) => f.winChanceBefore - t.winChance <= 5;
       const pick = tested.find((t) => t.move === ctx.chosen.san);
-      const failed = good(pick) ? 'none' : f.threat && !ctx.threatOk ? 'threat' : tested.some(good) ? 'choice' : 'search';
+      const failed = good(pick) ? 'none' : quick ? 'quick' : f.threat && !ctx.threatOk ? 'threat' : tested.some(good) ? 'choice' : 'search';
       if (cancelled) return;
-      const saved = await api('POST', 'attempts', { moment_id: m.id, failed_step: failed, move: ctx.chosen.san, plan: ctx.plan });
+      const saved = lessonMode?.repeat ? null : await api('POST', 'attempts', { moment_id: m.id, failed_step: failed, move: ctx.chosen.san, plan: ctx.plan });
       if (!cancelled) reveal(failed, pick, tested, good, saved);
     };
 
@@ -423,6 +429,7 @@ function exercise(m, n, total) {
         ? `The threat was <b>${esc(f.threat.move)}</b>${f.threat.mate ? ', leading to mate' : f.threat.winsMaterial ? ', winning material' : ', a possible positional threat'}. ${ctx.threatOk ? 'You saw it.' : 'You missed it.'}`
         : ctx.threatGuess ? `You worried about ${esc(ctx.threatGuess.san)}, but there was no serious threat here.` : 'You were right that nothing serious was coming.';
       const why = {
+        quick: pick.line[1] ? `After ${esc(pick.move)}, check their reply ${esc(pick.line[1])}.` : 'Compare the resulting position with the best line.', 
         none: `${esc(pick.move)} is ${pick.move === f.best.move ? 'the best move' : `good enough. Stockfish slightly prefers ${esc(f.best.move)}`}.`,
         threat: `${esc(pick.move)} doesn't deal with what they were about to do.`,
         choice: `You had a good move on your list (${esc(tested.filter(good).map((t) => t.move).join(', '))}) and passed it over for ${esc(pick.move)}.`,
@@ -431,12 +438,12 @@ function exercise(m, n, total) {
       view.innerHTML = `<div class="busy"><div id="summary"><div class="verdict ${ok ? 'ok' : ''}"><h2>${ok?'Good choice · '+esc(pick.move):'Try '+esc(f.best.move)+' instead of '+esc(pick.move)}</h2>
         <p>${ok?'Best line · '+esc(f.best.line.slice(0,4).join(' ')):esc(moveStory(f,pick,'').why || why)}</p></div>
         <section class="card recap"><details><summary>How to spot it</summary>
-        <p>${why}</p>${passed ? `<p class="small">${threatNote}</p>` : ''}
+        <p>${why}</p>${passed && !quick ? `<p class="small">${threatNote}</p>` : ''}
         <p>In your game you played ${esc(f.played.move)}. ${m.kind==='control'?'That move was fine.':''}</p>
         ${ok?'':'<p>Best line · '+esc(f.best.line.slice(0,4).join(' '))+'</p>'}
         <p class="rule">${esc(THEMES[m.theme].habit || 'Check their strongest reply before you commit.')}</p></details>
         <button class="btn" id="retry">Retry · score unchanged</button><div id="retryBoard"></div><p role="status" id="feedback"></p></section>
-        </div><div id="detail"></div><button class="btn main" data-next>${n < total ? 'Next position' : 'Finish'}</button><p class="small soft" style="margin-top:10px">Back in ${plural(saved.days, 'day')}.</p></div>`;
+        </div><div id="detail"></div><button class="btn main" data-next>${n < total ? 'Next position' : 'Finish'}</button><p class="small soft" style="margin-top:10px">${saved?'Back in '+plural(saved.days,'day')+'.':'Extra practice · Score and review date unchanged.'}</p></div>`;
       window.scrollTo(0, 0);
       $('#retry').onclick = e => {
         e.target.disabled = true;
@@ -460,7 +467,28 @@ function exercise(m, n, total) {
       $('[data-next]').onclick = () => finish(failed);
     };
 
-    askThreat();
+    if(!quick) return askThreat();
+    view.innerHTML=`<div class="busy">
+      <div class="heading"><span class="small soft">${lessonMode.repeat?'Extra practice':'Game practice'} · ${n} / ${total}</span><button class="link" id="leaveLesson">End</button></div>
+      <h1>${color==='w'?'White':'Black'} to move</h1>
+      <p class="soft">Move ${f.moveNumber} vs ${esc(opponent(lessonMode.game))} · Play your move.</p>
+      <div id="board"></div><p id="quickStatus" role="status" class="small soft">${lessonMode.repeat?'Review dates will stay the same.':''}</p>
+      <button class="btn" id="guide">Guide me step by step</button></div>`;
+    window.scrollTo(0,0);
+    const guide=$('#guide'),status=$('#quickStatus');
+    $('#leaveLesson').onclick=()=>{cancelled=true;finish(null);};
+    guide.onclick=()=>{quick=false;askThreat();};
+    const play=async mv=>{
+      board.onMove=null;
+      guide.disabled=true;
+      ctx.chosen=mv;
+      ctx.candidates=[mv];
+      status.textContent='Checking '+mv.san+'…';
+      try {await judge();}
+      catch(err){status.textContent=err.message;guide.disabled=false;board.onMove=play;}
+    };
+    const board=new Board($('#board'),{orientation:color,onMove:play});
+    board.show(f.fen,{marks:last,savedWin:f.winChanceBefore});
   });
 }
 
@@ -607,7 +635,7 @@ function momentDetail(el, m, { asked = [], pick = null, plan = '' } = {}) {
   lenses(board);
   compare(el, f, asked, testMove);
   const coachEl = $('.coach', el);
-  const full = { state: 'loading', error: '' };  // the explanation of the position as a whole
+  const full = { state: 'idle', error: '' };  // the explanation of the position as a whole
   const perMove = new Map();                     // the coach's words on single moves you tried
   const story = async (l) => moveStory(f, l.test || await testMove(f, l.move), {
     best: pick === l.move ? `You picked ${l.move}.` : `${l.move} was the move to find.`,
@@ -636,12 +664,13 @@ function momentDetail(el, m, { asked = [], pick = null, plan = '' } = {}) {
       const habit = m.kind === 'control' ? '' : THEMES[f.theme].habit;
       if (habit) html += `<p class="rule">${esc(habit)}</p>`;
       html += full.state === 'loading' ? '<p class="small soft">The coach is looking at this…</p>'
-        : `<p class="small soft">Engine facts only. ${esc(full.error)}</p>${state.ai.ready ? '<button class="btn" data-again>Try the coach again</button>' : ''}`;
+        : `<p class="small soft">Engine facts only. ${esc(full.error)}</p>${state.ai.ready ? '<button class="btn" data-again>Ask AI to explain</button>' : ''}`;
     }
     coachEl.innerHTML = html;
   };
 
   const loadCoach = async (again = false) => {
+    if(full.state==='loading') return;
     if (m.explanation && !again) { full.state = 'ready'; return renderCoach(); }
     full.state = 'loading'; renderCoach();
     try {
@@ -700,8 +729,16 @@ function momentDetail(el, m, { asked = [], pick = null, plan = '' } = {}) {
   const groups = summary ? [['Result',[summary]]] : [];
   groups.push(['Moves',nodes.slice(0,nodes.indexOf(lab))],['Compare',[lab]],['Coach',nodes.slice(nodes.indexOf(lab)+1)]);
   panels(el,'Position review',groups);
-  loadCoach();
-  if (plan && state.ai.ready) ask(`${plan}\nWas my reasoning sound? Say which part held up and which part didn't.`, 'Your idea');
+  if(m.explanation) loadCoach();
+  else renderCoach();
+  if(!state.ai.ready) $('form',el).parentElement.hidden=true;
+  if(plan && state.ai.ready){
+    const feedback=document.createElement('button');
+    feedback.className='btn';
+    feedback.textContent='Ask AI about my reasoning';
+    feedback.onclick=()=>{feedback.remove();ask(`${plan}\nWas my reasoning sound? Say which part held up and which part didn't.`, 'Your idea');};
+    $('form',el).before(feedback);
+  }
 }
 
 // ---------- Insights ----------
@@ -794,6 +831,94 @@ function gameList() {
   };
 }
 
+const opponent=g=>g.color==='w'?g.black:g.white;
+let lessonId=null;
+function openLesson(id) {
+  lessonId=id;
+  if(location.hash==='#lesson') render();
+  else location.hash='#lesson';
+}
+
+async function lesson() {
+  const id=lessonId;
+  let g=all.games.find(x=>x.id===id);
+  if(!g) {location.hash='#games';return;}
+  const title=`<p class="small soft">${esc(formatName(g.time_class))} · vs ${esc(opponent(g))}</p>`;
+  const back='<button class="link" data-return>Back to game</button>';
+  openGame=id;
+  view.onclick=e=>{
+    if(e.target.closest('[data-return]')) location.hash='#game';
+    if(e.target.closest('[data-restart]')) lesson();
+  };
+  view.innerHTML=`<div class="busy">${title}<h1>Preparing your session</h1><div id="lessonJob"></div>${back}</div>`;
+  const host=$('#lessonJob');
+  if(!g.analyzed_at || !g.moments?.length && !g.summary?.lessonChecked) {
+    if(job.running) {
+      host.innerHTML='<p>Another analysis is running. Try again when it finishes.</p><button class="btn" data-restart>Try again</button>';
+      return;
+    }
+    const pending=analyzeAll(1,id);
+    host.innerHTML=jobCard();
+    host.onclick=wireJob;
+    await pending;
+    if(!host.isConnected || location.hash!=='#lesson') return;
+    g=all.games.find(x=>x.id===id);
+  }
+  const {ids,repeat}=gameLesson(g);
+  if(!ids.length) {
+    const retry=!g.analyzed_at || g.summary?.error;
+    host.innerHTML=retry?'<p>Analysis didn’t finish.</p><button class="btn" data-restart>Try again</button>':
+      '<p>No suitable position found. Replay the game to try other moves.</p>';
+    $('h1').textContent='Session unavailable';
+    return;
+  }
+  const results=[];
+  for(const mid of ids) {
+    const m=await api('GET','moments/'+enc(mid));
+    if(location.hash!=='#lesson'||lessonId!==id) return;
+    const result=await exercise(m,results.length+1,ids.length,{game:g,repeat});
+    await refresh();
+    if(location.hash!=='#lesson'||lessonId!==id) {if(!result && location.hash==='#home') rerenderIfIdle();return;}
+    if(!result){location.hash='#game';return;}
+    results.push({m,result});
+  }
+  g=all.games.find(x=>x.id===id);
+  const solved=results.filter(x=>x.result==='none').length;
+  const focus=(results.find(x=>x.result!=='none' && x.m.kind==='mistake') || results.find(x=>x.m.kind==='mistake'))?.m;
+  const example=(focus || results[0].m).facts;
+  const habit=focus?THEMES[focus.theme].habit:example.best.mateIn?
+    'When you see a check, count the escape squares and look for a block or capture.':
+    'Before committing to your move, picture the strongest reply.';
+  const history=focus && earlierPattern(all.games,g,focus.theme);
+  const next=gameLesson(g);
+  view.innerHTML=`<section class="busy">${title}
+    <h1>${solved} of ${ids.length} solved</h1>
+    <p class="small soft">${repeat?'Extra practice · Review dates unchanged.':solved===ids.length?'Saved for spaced review.':'Missed positions return tomorrow.'}</p>
+    <section class="card"><div class="eyebrow">In your next game</div>
+    <p><strong>${esc(habit)}</strong></p>
+    ${focus?`<p class="small">On move ${focus.facts.moveNumber} you played <b>${esc(focus.facts.played.move)}</b>${focus.facts.played.replyLine[0]?', allowing '+esc(focus.facts.played.replyLine[0]):''}. Stockfish prefers <b>${esc(focus.facts.best.move)}</b>.</p>`:
+       `<p class="small">On move ${example.moveNumber}, your <b>${esc(example.played.move)}</b> ${example.played.move.endsWith('#')?'was checkmate.':example.played.move===example.best.move?'matched Stockfish’s first choice.':'held the position.'}</p>`}
+
+    ${history?.hits?`<p class="small soft">${esc(THEMES[focus.theme].name)} also came up in ${history.hits} of your ${history.total} previous analyzed games in this format.</p>`:''}</section>
+    <div class="gameCards">${results.map(({m,result},i)=>`<button class="lessonRow" data-result="${i}"><span>Move ${m.facts.moveNumber} · Game ${esc(m.facts.played.move)}</span><b>${result==='none'?'Solved':'Review'} ›</b></button>`).join('')}</div>
+    <section id="reviewAnswer" hidden></section>
+    ${!next.repeat && next.ids.length?`<button class="btn main" data-restart>Continue · ${plural(next.ids.length,'position')}</button>`:''}
+    ${back}</section>`;
+  window.scrollTo(0,0);
+  const detail=$('#reviewAnswer');
+  for(const row of view.querySelectorAll('[data-result]')) row.onclick=()=>{
+    const idx=row.dataset.result;
+    const close=!detail.hidden && detail.dataset.index===idx;
+    detail.replaceChildren();
+    detail.hidden=close;
+    if(close)return;
+    detail.dataset.index=idx;
+    row.after(detail);
+    momentDetail(detail,results[idx].m);
+    detail.scrollIntoView({block:'start'});
+  };
+}
+
 async function gameReview(id,showTurns=false) {
   if (!id) { location.hash = '#games'; return; }
   view.innerHTML = '<p class="soft">Opening the game…</p>';
@@ -809,8 +934,9 @@ async function gameReview(id,showTurns=false) {
     <p class="soft small">${esc(g.opening || '')}${/^https:\/\//.test(g.url || '') ? ` <a href="${esc(g.url)}" target="_blank" rel="noopener">Open original</a>` : ''}</p>
     <div id="gameViews"><div id="replay"><div id="board"></div><div class="lineplay"><button class="btn" data-go="-1" aria-label="Back one move">‹</button><p class="num" style="text-align:center"></p><button class="btn" data-go="1" aria-label="Forward one move">›</button></div>
     </div><div id="turns">${graph.length ? `<p class="small soft" style="margin:14px 0 4px">Your win chance through the game</p><svg class="graph" viewBox="0 0 300 100" preserveAspectRatio="none" role="img" aria-label="Win chance graph"><line x1="0" x2="300" y1="50" y2="50" stroke="var(--line)" stroke-width="1" vector-effect="non-scaling-stroke"/><polyline points="${pts}" fill="none" stroke="var(--ink)" stroke-width="2" vector-effect="non-scaling-stroke"/>${mistakes.map((m) => `<line x1="${(m.ply / (graph.length - 1)) * 300}" x2="${(m.ply / (graph.length - 1)) * 300}" y1="0" y2="100" stroke="var(--flag)" stroke-width="2" vector-effect="non-scaling-stroke"/>`).join('')}</svg>` : ''}
+    <button class="btn main lessonStart" id="practiceGame">${!g.analyzed_at?'Analyze & practice this game':gameLesson(g).repeat?'Replay practice · unscored':'Practice this game'}</button>
     <h2 style="margin-top:20px">${g.analyzed_at ? (mistakes.length ? 'Turning points' : 'No big mistakes in this one') : 'Not analyzed yet'}</h2>
-    ${g.analyzed_at?'':'<button class="btn main" id="oneGame">Analyze this game</button><div id="oneStatus"></div>'}
+    ${g.analyzed_at?'':'<button class="btn" id="oneGame">Analyze only</button><div id="oneStatus"></div>'}
     <ul class="list">${mistakes.map((m) => `<li><button class="item" data-moment="${esc(m.id)}"><span class="tag num">${m.facts.moveNumber}${m.facts.you === 'white' ? '.' : '…'} ${esc(m.facts.played.move)}</span><span class="grow">${esc(THEMES[m.theme].name)}</span><span class="small soft num">−${Math.round(m.win_loss)}</span></button></li>`).join('')}</ul></div></div></div>
     <section id="position" class="busy" hidden><button class="link" id="backTurns">← Turning points</button>
       <strong id="turnTitle"></strong><div id="detail"></div></section>`;
@@ -822,6 +948,7 @@ async function gameReview(id,showTurns=false) {
   const position = $('#position');
   const choose=panels($('#gameViews'),'Game review',[['Replay',[$('#replay')]],['Turning points',[$('#turns')]]]);
   if(showTurns) choose('Turning points');
+  $('#practiceGame').onclick=()=>openLesson(id);
   const one=$('#oneGame');
   if(one) one.onclick=async()=>{
     if(job.running) return toast('Analysis in progress. Try again when it finishes.');
@@ -1031,6 +1158,7 @@ function home() {
   const {streak,thisWeek}=activity(all.attempts);
   const due=all.moments.filter(m=>m.due_at<=Date.now()).length;
   const topic=habits(all.games,all.moments)[0];
+  const latest=all.games[0];
   const ratings=formats.map(t=>{
     const delta=weeklyDelta(info,t);
     return `<a href="#games" data-speed="${t}"><small>${formatName(t)}</small><strong>${info?.ratings[t]??'—'}</strong>
@@ -1040,12 +1168,13 @@ function home() {
     <a href="#setup"><span class="avatar">${esc(name==='Welcome'?'♟':name.slice(0,2))}</span> ${user?'Chess.com':'My profile'}</a>
     <h1>${esc(name)}</h1>
     ${user||all.games.length?`<div>${streak}-day streak · ${thisWeek.filter(a=>a.failed_step==='none').length} solved this week</div>`:
-      '<p>Turn your games into puzzles.</p>'}</section>
+      '<p>Turn every game you play into a personalized training session.</p>'}</section>
     ${user?`<div class="heading"><h2>Ratings <small>· 7-day change</small></h2><button class="link" id="syncNow">Sync ↻</button></div>
       <div class="tiles ratings">${ratings}</div>
       <small class="stamp">${esc(syncError || (info?.updated?'Updated '+new Date(info.updated).toLocaleString(undefined,{dateStyle:'short',timeStyle:'short'}):'Ratings unavailable'))}</small>`:
       '<a class="btn main connect" href="#setup">Connect Chess.com or import a PGN</a>'}
-    ${job.running?jobCard():''}
+    ${job.running?jobCard():latest?`<button class="latest" id="latest"><span><small>Latest game · ${esc(formatName(latest.time_class))} vs ${esc(opponent(latest))}</small>
+      ${!latest.analyzed_at?'Analyze & practice':gameLesson(latest).repeat?'Replay practice · unscored':'Practice this game'}</span><b>→</b></button>`:''}
     ${all.games.length?`<div class="tiles actions"><a href="#games"><span>♜</span>My games<small>${all.games.length} saved</small></a>
       <a href="#train"><span>♞</span>Practice puzzles<small>${due?due+' ready':'Choose a session'}</small></a></div>
     <details class="fold"><summary>What to work on</summary>
@@ -1055,6 +1184,7 @@ function home() {
     '<p class="soft">Play on Chess.com, then return here to replay a game, try another move or practice a mistake.</p>'}`;
   view.onclick=e=>{
     wireJob(e);
+    if(e.target.closest('#latest')) openLesson(latest.id);
     if(e.target.id==='syncNow') sync();
     const t=e.target.closest('[data-speed]')?.dataset.speed;
     if(t) {filter=t;page=0;focus=null;applyFilter();}

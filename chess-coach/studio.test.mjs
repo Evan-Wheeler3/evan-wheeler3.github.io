@@ -193,3 +193,18 @@ test('Chess.com rate limit stops requests immediately',async t=>{
   await assert.rejects(fromChessCom('me',{known:new Set()}),/asked us to wait/);
   assert.equal(fetch.mock.callCount(),1);
 });
+
+import {gameLesson,earlierPattern} from './insights.js';
+test('game practice prioritizes the largest due mistakes and keeps extra practice unscored',()=>{
+  const g={moments:[10,50,35,70,20].map((win_loss,id)=>({id,win_loss,due_at:id===3?200:0,kind:'mistake'}))};
+  g.moments.push({id:5,kind:'control',due_at:0});
+  assert.deepEqual(gameLesson(g,100),{ids:[1,2,4],remaining:2,repeat:false});
+  for(const m of g.moments) m.due_at=300;
+  assert.deepEqual(gameLesson(g,100),{ids:[3,1,2],remaining:0,repeat:true});
+  assert.deepEqual(gameLesson({moments:[]}).ids,[]);
+  assert.deepEqual(gameLesson({moments:[g.moments[5]]},301).ids,[5]);
+});
+test('recap counts each prior game once and excludes later games and other formats',()=>{
+  const g={analyzed_at:100,time_class:'rapid',played_at:50,moments:Array(2).fill({theme:'plan',kind:'mistake'})};
+  assert.deepEqual(earlierPattern([g,{...g,time_class:'blitz'},{...g,played_at:90},{...g,moments:[]}],{...g,played_at:70},'plan'),{hits:1,total:2});
+});

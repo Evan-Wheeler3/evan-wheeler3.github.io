@@ -337,3 +337,14 @@ main {padding:12px 16px calc(24px + env(safe-area-inset-bottom))}
 #statView {width:100%;margin-bottom:14px}
 .list li:has(.fold) {border:none}
 .pager button:disabled {opacity:.45}
+
+.latest,.lessonRow {display:flex;align-items:center;justify-content:space-between;width:100%;text-align:left;cursor:pointer;gap:10px;padding:12px 16px;border:1px solid var(--line);border-radius:16px;background:var(--card)}
+.latest {background:var(--navy);color:var(--on-navy);margin:12px 0;font-weight:700;font-size:1.08rem}
+.latest span {min-width:0}
+.latest small {display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:.84rem;font-weight:500}
+.latest b {font-size:1.5rem}
+.latest+.actions {margin-top:0}
+.lessonRow b {color:var(--navy)}
+.lessonStart {margin-top:12px}
+#reviewAnswer {scroll-margin-top:10px}
+#quickStatus:empty {display:none}
