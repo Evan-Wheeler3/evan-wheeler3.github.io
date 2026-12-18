@@ -1,7 +1,7 @@
 // The local index contains positions, ECO names, legal outgoing moves and named PGN paths.
 let positions={},names={},edges={},paths={};
 try{
- const {data}=await import('./openings.js?v=19');
+ const {data}=await import('./openings.js?v=20');
  const compressed=Uint8Array.from(atob(data),c=>c.charCodeAt(0));
  const stream=new Blob([compressed]).stream().pipeThrough(new DecompressionStream('gzip'));
  [positions,names,edges,paths]=await new Response(stream).json();
@@ -30,4 +30,12 @@ export function openingFromPgn(pgn){
   if(Object.hasOwn(paths,path))name=paths[path];
  }
  return name;
+}
+
+// Keep stable links by using the actual SAN path, even when the data order changes.
+export const catalog=Object.entries(paths).map(([path,name])=>({path,name,moves:path.split(' ')}))
+ .sort((a,b)=>a.moves.length-b.moves.length||a.name.localeCompare(b.name));
+export function trainerLink(name){
+ const line=catalog.find(x=>x.name===name);
+ return line?'#openings/'+encodeURIComponent(line.path):'';
 }

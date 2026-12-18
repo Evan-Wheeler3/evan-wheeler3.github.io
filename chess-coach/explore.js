@@ -1,11 +1,11 @@
-import {bookMove} from './book.js?v=19';
+import {bookMove,trainerLink} from './book.js?v=20';
 const symbols={Book:'📖',Blunder:'??',Miss:'×',Mistake:'?',Good:'✓',Best:'★',Brilliant:'!!'};
 export function stamp(mark,compact=false){
  const name=mark?.label;
  if(!Object.hasOwn(symbols,name))return '';
  return `<span class="ratingMark ${name}" title="${name}"><b aria-hidden="true">${symbols[name]}</b><span${compact?' class="sr"':''}>${name}</span></span>`;
 }
-import { lessons } from './lessons.js?v=19';
+import { lessons } from './lessons.js?v=20';
 import { Chess } from './lib/chess.js';
 import { gradeMove, factGrade, passTurn, toSan } from './analyze.js';
 
@@ -158,7 +158,11 @@ export function explore(el, board, getEngine, player, facts, game = null) {
       row.innerHTML=stamp({label:'Book'});
       const title=document.createElement('span');
       title.textContent=hit.name||(!branch.parent&&game?.trail[index-1]?.name)||'Opening theory';
-      row.append(title);
+      const href=trainerLink(title.textContent);
+      if(href){
+        const a=document.createElement('a');
+        a.href=href;a.textContent=title.textContent+' →';row.append(a);
+      }else row.append(title);
       guide.prepend(row);
     }else if(game&&!branch.parent&&index>1&&game.trail[index-2]?.book){
       const note=document.createElement("small");

@@ -1,7 +1,8 @@
-import { openingTrail } from './book.js?v=19';
-import { explore, consequence, stamp } from './explore.js?v=19';
-import { activity, report, transfer, breakdown } from './journey.js?v=19';
-import { compare, lenses, profile, week, memory } from './studio.js?v=19';
+import {trainer} from './trainer.js?v=20';
+import { openingTrail, trainerLink } from './book.js?v=20';
+import { explore, consequence, stamp } from './explore.js?v=20';
+import { activity, report, transfer, breakdown } from './journey.js?v=20';
+import { compare, lenses, profile, week, memory } from './studio.js?v=20';
 import { Chess } from './lib/chess.js';
 import { getEngine } from './engine.js';
 import { Board } from './board.js';
@@ -152,20 +153,29 @@ async function start() {
     return;
   }
   $('#tabs').hidden = false;
-  if (!screens[location.hash.slice(1)] && location.hash!=='#return') history.replaceState(null, '', '#home');
+  if (!screens[location.hash.slice(1).split('/')[0]] && location.hash!=='#return') history.replaceState(null, '', '#home');
   render();
   checkRelease();
   if (config().username) sync({ quiet: true });
 }
 
 let openGame = null;
-const screens = { lesson, home, coach, train: trainHome, insights, games: gameList, game: gameReview, setup };
+let resumeOpening=null;
+function openings(){
+ const progress=config().openingProgress||{};
+ trainer(view,{esc,progress,back:!!openGame,save:async(path,entry)=>{
+   progress[path]=entry;
+   try{await api('PUT','settings',{openingProgress:progress});await refresh()}
+   catch{toast('Could not save opening practice.')}
+ }});
+}
+const screens = { openings, lesson, home, coach, train: trainHome, insights, games: gameList, game: gameReview, setup };
 function render() {
   if (!state) return;
-  const name = location.hash.slice(1);
+  const name = location.hash.slice(1).split('/')[0];
   document.documentElement.dataset.theme = state.settings.theme || 'dark';
   const fresh=!all.games.length && !all.attempts.length && !config().username;
-  const guided=fresh || (name==='ready' && all.games.length);
+  const guided=(fresh && name!=='openings') || (name==='ready' && all.games.length);
   $('#menu').hidden=guided;
   if(guided){
     view.onclick=view.onchange=null;
@@ -1008,12 +1018,14 @@ async function gameReview(id,showTurns=false) {
   const moves = c.history({ verbose: true });
   const mistakes = g.moments.filter((m) => m.kind === 'mistake');
   const trail=openingTrail(moves);
+  const opening=trail.at(-1)?.name||g.opening||'';
+  const training=trainerLink(opening);
   const graph = g.summary?.graph || [];
   const marks=[...(g.summary?.marks||[])];
   for(const m of g.moments)marks[m.ply]=factGrade(m.facts);
   const pts = graph.map((w, i) => `${(i / Math.max(1, graph.length - 1)) * 300},${100 - w}`).join(' ');
   view.innerHTML = `<div class="busy"><div class="gamehead"><a href="#games">‹ Games</a><h1>${esc(g.white)} v ${esc(g.black)}</h1></div>
-    <p class="soft small">${esc(trail.at(-1)?.name || g.opening || '')}${/^https:\/\//.test(g.url || '') ? ` <a href="${esc(g.url)}" target="_blank" rel="noopener">Open original</a>` : ''}</p>
+    <p class="soft small">${training?'<a href="'+training+'">'+esc(opening)+' · Train →</a>':esc(opening)}${/^https:\/\//.test(g.url || '') ? ` <a href="${esc(g.url)}" target="_blank" rel="noopener">Open original</a>` : ''}</p>
     <div id="gameViews"><div id="replay"><div id="board"></div><div class="lineplay"><button class="btn" data-go="-1" aria-label="Back one move">‹</button><p class="num" style="text-align:center"></p><button class="btn" data-go="1" aria-label="Forward one move">›</button></div>
     </div><div id="turns">${graph.length ? `<p class="small soft" style="margin:14px 0 4px">Your win chance through the game</p><svg class="graph" viewBox="0 0 300 100" preserveAspectRatio="none" role="img" aria-label="Win chance graph"><line x1="0" x2="300" y1="50" y2="50" stroke="var(--line)" stroke-width="1" vector-effect="non-scaling-stroke"/><polyline points="${pts}" fill="none" stroke="var(--ink)" stroke-width="2" vector-effect="non-scaling-stroke"/>${mistakes.map((m) => `<line x1="${(m.ply / (graph.length - 1)) * 300}" x2="${(m.ply / (graph.length - 1)) * 300}" y1="0" y2="100" stroke="var(--flag)" stroke-width="2" vector-effect="non-scaling-stroke"/>`).join('')}</svg>` : ''}
     <button class="btn main lessonStart" id="practiceGame">${!g.analyzed_at?'Analyze & practice this game':gameLesson(g).repeat?'Replay practice · unscored':'Practice this game'}</button>
@@ -1052,7 +1064,16 @@ async function gameReview(id,showTurns=false) {
       $('#practiceGame').before(title,counts);
     }
   }
-  if(showTurns) choose('Turning points');
+  if(resumeOpening?.id===id && resumeOpening.at<=moves.length){
+    review.seek(resumeOpening.at);
+    choose('Replay');
+  }else if(showTurns) choose('Turning points');
+  resumeOpening=null;
+  $('.gamehead').parentElement.addEventListener('click',function remember(e){
+    if(!e.target.closest('a[href^="#openings/"]'))return;
+    const select=$('#replay select[aria-label="Jump to move"]');
+    resumeOpening={id,at:select?.closest('section[hidden]')?0:Number(select?.value||0)};
+  });
   $('#practiceGame').onclick=()=>openLesson(id);
   const one=$('#oneGame');
   if(one) one.onclick=async()=>{

@@ -11,7 +11,7 @@ async function idFor(pgn, link) {
   return 'pgn_' + [...new Uint8Array(hash)].slice(0, 12).map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-import {openingFromPgn} from './book.js?v=19';
+import {openingFromPgn} from './book.js?v=20';
 function openingName(pgn) {
   const known=openingFromPgn(pgn);
   if(known)return known;

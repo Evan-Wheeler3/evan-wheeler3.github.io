@@ -392,3 +392,17 @@ body:has(.first) .mast{display:none}
 .bookRow .ratingMark{flex:none}
 .ecoName{white-space:normal;overflow-wrap:anywhere;line-height:1.3}
 .arrow.Book line{stroke:var(--grade)}.arrow.Book polygon{fill:var(--grade)}
+.openingLab{max-width:560px;margin:auto}
+.openingLab h1{font-size:1.25rem;margin:10px 0;line-height:1.25}
+.openingLab .board{max-width:min(100%,44svh);margin:6px auto}
+.openingLab .balance{display:none}
+.openingLab .heading{font-size:.92rem;gap:10px}
+.openingLab .switcher{margin-bottom:6px}
+.openingLab input{width:100%;font-size:16px;padding:13px;color:var(--ink);background:var(--card);border-radius:12px;border:1px solid var(--line)}
+.openingLab #cue{font-size:.95rem;margin:7px 0 12px}
+.openingLab .fold{margin:10px 0}
+.openingLab .lineCard{display:block;text-decoration:none;color:var(--ink);padding:10px 12px;margin:7px 0;background:var(--card);border:1px solid var(--line);border-radius:12px}
+.lineCard small{display:block;color:var(--soft);margin-top:3px}
+.openingLab .lineCard:hover,.openingLab .lineCard:focus{border-color:var(--navy)}
+.openingLab .row .btn{flex:1}
+.openingLab [data-at]{padding:10px}
