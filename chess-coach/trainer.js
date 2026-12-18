@@ -273,7 +273,13 @@ export function trainer(view,{esc,save,progress,back}){
   board.onMove=null;
   board.show(m.after,{marks:{[m.from]:'last',[m.to]:'last'}});
   say(m.san,brief(line,i));
-  later(1500,done);
+  const next=document.createElement('button');
+  next.className='btn main';
+  next.id='nextMove';
+  next.textContent=queue.length?'Next move →':phase==='Learn'?'Start practice →':'See results →';
+  next.style.flex='1';
+  next.onclick=()=>{next.disabled=true;done()};
+  $('#buttons').replaceChildren(next);
  }
  function finish(){
   if(phase==='Learn')return begin('Practice',practice);
