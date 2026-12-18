@@ -208,3 +208,24 @@ test('recap counts each prior game once and excludes later games and other forma
   const g={analyzed_at:100,time_class:'rapid',played_at:50,moments:Array(2).fill({theme:'plan',kind:'mistake'})};
   assert.deepEqual(earlierPattern([g,{...g,time_class:'blitz'},{...g,played_at:90},{...g,moments:[]}],{...g,played_at:70},'plan'),{hits:1,total:2});
 });
+
+import { priorities } from './insights.js';
+import { consequence } from './explore.js';
+test('due misses and recent decisions influence practice without changing the schedule',()=>{
+ const moments=['opening','plan'].map((theme,id)=>({id,theme,game_id:id,kind:'mistake',win_loss:10,due_at:1,streak:id?0:3,lastMiss:id?'search':null}));
+ const games=moments.map(m=>({id:m.id,analyzed_at:1,moments:[m]}));
+ const list=priorities({games,moments,attempts:[{moment_id:1,failed_step:'search'}]});
+ assert.equal(list[0].theme,'plan');
+ assert.deepEqual(session(moments,null,1),[1]);
+});
+test('first drill survives rolling history and excludes analysis failures',()=>{
+ const m={theme:'plan',firstPractice:20};
+ const games=[10,30,40].map(t=>({played_at:t,analyzed_at:60,moments:[m],summary:{error:t===40}}));
+ assert.match(transfer({moments:[m],attempts:[],games},'plan'),/appeared in 1 of 1/);
+});
+test('explanations distinguish a trade from an uncompensated capture',()=>{
+ const c=new Chess();c.move('e4');c.move('d5');
+ assert.equal(consequence(c.fen(),['exd5','Qxd5']),'');
+ assert.match(consequence(c.fen(),['Nf3','dxe4']),/pawn on e4/);
+ assert.equal(consequence(new Chess().fen(),['f3','e5','g4','Qh4#']).includes('checkmate'),true);
+});

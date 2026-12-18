@@ -38,15 +38,20 @@ export function report(state) {
 export function transfer(state, theme) {
   const ids = new Set(state.moments.filter(m=>m.theme===theme).map(m=>m.id));
   const times = state.attempts.filter(a=>ids.has(a.moment_id)).map(a=>a.at);
-  if (!times.length) return '';
+  for(const m of state.moments) if(m.theme===theme && m.firstPractice) times.push(m.firstPractice);
+  if (!times.length) return '<p class="soft">Practice this theme to start comparing later games.</p>';
   const since = Math.min(...times);
-  const games = state.games.filter(g=>g.analyzed_at && g.played_at).sort((a,b)=>a.played_at-b.played_at);
+  const games = state.games.filter(g=>g.analyzed_at && !g.summary?.error && g.played_at).sort((a,b)=>a.played_at-b.played_at);
   const before = games.filter(g=>g.played_at<since).slice(-20);
-  const after = games.filter(g=>g.played_at>=since).slice(0,20);
+  const after = games.filter(g=>g.played_at>since).slice(-20);
   const hits = list => list.filter(g=>g.moments?.some(m=>m.theme===theme)).length;
   if (!before.length || !after.length) return '<p class="soft">Analyze games from both before and after your first saved drill to compare this pattern.</p>';
-  return `<p><strong>In actual games</strong></p><p>Before practice, this mistake appeared in ${hits(before)} of ${before.length} games. After practice, it appeared in ${hits(after)} of ${after.length}.</p>
-    <small>Up to 20 analyzed games on either side. ${Math.min(before.length,after.length)<10?'Too few for a reliable comparison.':'Opponent strength and time controls can also affect results.'}</small>`;
+  const rate=list=>Math.round(100*hits(list)/list.length);
+  const delta=rate(after)-rate(before);
+  const early=Math.min(before.length,after.length)<10;
+  return `<p><strong>Since ${new Date(since).toLocaleDateString()}</strong></p>
+    <div class="trend">${[before,after].map((list,i)=>`<div>${i?'After':'Before'} · ${rate(list)}%<progress max="100" value="${rate(list)}" aria-label="${i?'After':'Before'} practice"></progress><small>appeared in ${hits(list)} of ${list.length} games</small></div>`).join('')}</div>
+    <small>${early?'Early results. Aim for 10 games on each side.':delta===0?'Same rate in both groups.':Math.abs(delta)+' percentage points '+(delta<0?'less':'more')+' frequent.'} Up to 20 games per group. Opponents and formats can affect the result.</small>`;
 }
 
 export function breakdown(games,esc) {

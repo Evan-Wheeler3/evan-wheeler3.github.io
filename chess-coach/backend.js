@@ -75,6 +75,23 @@ export async function open() {
   for (const p of packs) for (const [id, g] of Object.entries(p.games || {})) mem.games.set(id, { ...g, id, pack: p.id });
   mem.settings = (await read('app/settings')) || {};
   mem.attempts = (await read('app/attempts'))?.items || [];
+  // Backfill durable memory once for positions predating per-position counts.
+  const legacy=new Map();
+  for(const a of mem.attempts){
+    if(!legacy.has(a.moment_id)) legacy.set(a.moment_id,[]);
+    legacy.get(a.moment_id).push(a);
+  }
+  for(const g of mem.games.values()){
+    let changed=false;
+    for(const m of g.moments||[]){
+      const past=legacy.get(m.id);
+      if(!past || m.firstPractice) continue;
+      Object.assign(m,{firstPractice:past.at(-1).at,practiceCount:past.length,
+        solveCount:past.filter(a=>a.failed_step==='none').length,lastMiss:past[0].failed_step==='none'?null:past[0].failed_step});
+      changed=true;
+    }
+    if(changed) await saveGame(g);
+  }
   return { saved: true };
 }
 
@@ -171,6 +188,11 @@ export async function api(method, path, body = {}) {
       const g = mem.games.get(splitMoment(body.moment_id)[0]);
       const m = g.moments.find((x) => x.id === body.moment_id);
       const solved = body.failed_step === 'none';
+      const previous=mem.attempts.filter(a=>a.moment_id===m.id);
+      m.firstPractice ??= previous.at(-1)?.at || Date.now();
+      m.practiceCount=(m.practiceCount??previous.length)+1;
+      m.solveCount=(m.solveCount??previous.filter(a=>a.failed_step==='none').length)+Number(solved);
+      m.lastMiss=solved?null:body.failed_step;
       m.streak = solved ? m.streak + 1 : 0;
       const days = solved ? [1, 3, 7, 21, 60][Math.min(m.streak - 1, 4)] : 1;
       m.due_at = Date.now() + days * DAY;

@@ -60,7 +60,9 @@ const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math
 export function session(moments, focus, size = 6) {
   const now = Date.now();
   const due = moments.filter((m) => m.due_at <= now);
-  const rank = (a, b) => (b.due_at > 0) - (a.due_at > 0) || b.win_loss - a.win_loss;
+  const rank = (a,b)=>Number(!!b.lastMiss)-Number(!!a.lastMiss) ||
+    Number(b.due_at>0)-Number(a.due_at>0) || (a.streak||0)-(b.streak||0) ||
+    a.due_at-b.due_at || b.win_loss-a.win_loss;
   const isFocus = (m) => focus && (focus.theme ? m.theme === focus.theme : m.material === focus.material);
   const mistakes = due.filter((m) => m.kind === 'mistake');
   const focused = mistakes.filter(isFocus).sort(rank);
@@ -94,4 +96,23 @@ export function gameLesson(game, now=Date.now()) {
 export function earlierPattern(games,game,theme) {
   const earlier=games.filter(g=>g.analyzed_at && !g.summary?.error && g.played_at && g.played_at<game.played_at && g.time_class===game.time_class).slice(0,10);
   return {total:earlier.length,hits:earlier.filter(g=>g.moments?.some(m=>m.kind==='mistake' && m.theme===theme)).length};
+}
+
+// Recent games and drill results matter more than the lifetime number of mistakes.
+export function priorities(state,now=Date.now()){
+  const recent=state.games.filter(g=>g.analyzed_at&&!g.summary?.error)
+    .sort((a,b)=>b.played_at-a.played_at).slice(0,20);
+  const byId=new Map(state.moments.map(m=>[m.id,m]));
+  return habits(state.games,state.moments).map(h=>{
+    const items=h.ids.map(id=>byId.get(id));
+    const tries=state.attempts.filter(a=>byId.get(a.moment_id)?.theme===h.theme).slice(0,10);
+    const missed=tries.filter(a=>a.failed_step!=='none').length;
+    const recurring=recent.filter(g=>g.moments?.some(m=>m.theme===h.theme&&m.kind==='mistake')).length;
+    const retry=items.filter(m=>m.due_at>0&&m.due_at<=now&&!m.streak).length;
+    const priority=recurring*2+Math.min(3,retry)*2+(missed+1)/(tries.length+2)*6+Math.min(3,h.costPerGame/5);
+    const reason=[recurring?recurring+' of your last '+recent.length+' analyzed games':null,
+      tries.length?(tries.length-missed)+' of '+tries.length+' recent drills solved':null,
+      retry?retry+' due after a miss':null].filter(Boolean).join(' · ');
+    return {...h,priority,reason};
+  }).sort((a,b)=>b.priority-a.priority);
 }

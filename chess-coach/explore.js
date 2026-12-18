@@ -1,4 +1,4 @@
-import { lessons } from './lessons.js?v=15';
+import { lessons } from './lessons.js?v=16';
 import { Chess } from './lib/chess.js';
 import { passTurn, toSan } from './analyze.js';
 
@@ -7,6 +7,32 @@ const side = c => c === 'w' ? 'White' : 'Black';
 const rank = r => r.mate == null ? r.cp : Math.sign(r.mate)*100000 - r.mate;
 
 // Describe changes in the actual position. A line is an example, not a forced sequence.
+// Replay only the supplied line. Track net exchanges rather than treating the
+// first capture in an exchange as proof that a piece was lost.
+export function consequence(fen,line){
+  const c=new Chess(fen),me=c.turn(),values={p:1,n:3,b:3,r:5,q:9};
+  const replies=[],losses=[];
+  let net=0;
+  try {
+    for(const [i,san] of line.slice(0,7).entries()){
+      const m=c.move(san);
+      const sign=m.color===me?1:-1;
+      if(m.captured) net+=sign*values[m.captured];
+      if(m.promotion) net+=sign*(values[m.promotion]-1);
+      if(i===1) replies.push(m.san);
+      if(m.color!==me && m.captured) losses.push(m);
+      if(c.isCheckmate() && m.color!==me)
+        return i===1?m.san+' is checkmate.':'In this line, '+replies[0]+' leads to checkmate with '+m.san+'.';
+    }
+  } catch {return '';}
+  if(net<0 && losses.length){
+    const m=losses.at(-1);
+    return 'In this line, '+m.san+' takes your '+names[m.captured]+' on '+m.to+
+      '. After '+line[Math.min(line.length,7)-1]+', you’re down '+Math.abs(net)+' material point'+(net===-1?'':'s')+' from the start of the line.';
+  }
+  return '';
+}
+
 export function changes(fen, san) {
   const before = new Chess(fen), after = new Chess(fen);
   const m = after.move(san);
@@ -395,7 +421,9 @@ export function explore(el, board, getEngine, player, facts, game = null) {
           lead.textContent=san+(played.mate<0?' allows forced mate':best.mate>0?' misses a forced mate':' falls short')+
             (reply?' after '+reply:'')+'.';
           const reason=document.createElement('p');
-          reason.textContent=(reply?changes(after.fen(),reply).slice(0,2).join(' ')+' ':'')+
+          const cost=consequence(c.fen(),played.line);
+          const evidence=cost || (reply?changes(after.fen(),reply).slice(0,2).join(' '):'');
+          reason.textContent=(evidence?evidence+' ':'')+
             'Stockfish prefers '+best.line[0]+' ('+describe(best,c.turn())+') to '+san+' ('+describe(played,c.turn())+').';
           finding.append(lead,reason);
         } else {

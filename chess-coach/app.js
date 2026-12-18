@@ -1,13 +1,13 @@
-import { explore } from './explore.js?v=15';
-import { activity, report, transfer, breakdown } from './journey.js?v=15';
-import { compare, lenses, profile, week, memory } from './studio.js?v=15';
+import { explore, consequence } from './explore.js?v=16';
+import { activity, report, transfer, breakdown } from './journey.js?v=16';
+import { compare, lenses, profile, week, memory } from './studio.js?v=16';
 import { Chess } from './lib/chess.js';
 import { getEngine } from './engine.js';
 import { Board } from './board.js';
 import { analyzeGame, passTurn, swing, toSan, THEMES } from './analyze.js';
 import { formats, weeklyDelta, fromChessCom, fromPgn } from './importer.js';
 import { open, api, backup, restore, aiKey, AI_MODEL } from './backend.js';
-import { gameLesson, earlierPattern, habits, endgameTable, openingTable, session, library } from './insights.js';
+import { priorities, gameLesson, earlierPattern, habits, endgameTable, openingTable, session, library } from './insights.js';
 import { findProblems } from './verify.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -224,7 +224,7 @@ function sessionSize() {
 }
 
 function trainHome() {
-  const list = habits(state.games, state.moments);
+  const list = priorities(state);
   const analyzed = state.games.filter((g) => g.analyzed_at).length;
   const dueThemes = new Set(state.moments.filter(m=>m.due_at<=Date.now()).map(m=>m.theme));
   const next = list.find(h=>dueThemes.has(h.theme)) || list[0];
@@ -256,7 +256,7 @@ function trainHome() {
       <details><summary>How the counts work</summary>New positions have never been attempted. Due again means a scheduled review is ready. Mastered means three correct attempts in a row and can overlap with due positions. Future reviews stay on schedule.</details>
     </section>
     ${f ? `<section class="card"><span class="eyebrow">${focus?'Your focus':'Practice focus'}</span><h2>${esc(title)}</h2>
-      ${top ? `<p>${esc(top.habit)}</p>` : ''}
+      ${top ? `<p>${esc(top.habit)}</p><p class="small soft">${esc(top.reason)}</p>${transfer(state,top.theme)}` : ''}
       ${focus ? '<button class="link" data-act="unfocus">Reset focus</button>' : ''}</section>` : ''}
     ${jobCard()}
     <div id="weekly"></div>
@@ -419,11 +419,12 @@ function exercise(m, n, total, lessonMode=null) {
       const pick = tested.find((t) => t.move === ctx.chosen.san);
       const failed = good(pick) ? 'none' : quick ? 'quick' : f.threat && !ctx.threatOk ? 'threat' : tested.some(good) ? 'choice' : 'search';
       if (cancelled) return;
+      const prior={practiceCount:m.practiceCount,solveCount:m.solveCount,lastMiss:m.lastMiss};
       const saved = lessonMode?.repeat ? null : await api('POST', 'attempts', { moment_id: m.id, failed_step: failed, move: ctx.chosen.san, plan: ctx.plan });
-      if (!cancelled) reveal(failed, pick, tested, good, saved);
+      if (!cancelled) reveal(failed, pick, tested, good, saved, prior);
     };
 
-    const reveal = (failed, pick, tested, good, saved) => {
+    const reveal = (failed, pick, tested, good, saved, prior) => {
       const ok = failed === 'none';
       const threatNote = f.threat
         ? `The threat was <b>${esc(f.threat.move)}</b>${f.threat.mate ? ', leading to mate' : f.threat.winsMaterial ? ', winning material' : ', a possible positional threat'}. ${ctx.threatOk ? 'You saw it.' : 'You missed it.'}`
@@ -437,7 +438,8 @@ function exercise(m, n, total, lessonMode=null) {
       }[failed];
       view.innerHTML = `<div class="busy"><div id="summary"><div class="verdict ${ok ? 'ok' : ''}"><h2>${ok?'Good choice · '+esc(pick.move):'Try '+esc(f.best.move)+' instead of '+esc(pick.move)}</h2>
         <p>${ok?'Best line · '+esc(f.best.line.slice(0,4).join(' ')):esc(moveStory(f,pick,'').why || why)}</p></div>
-        <section class="card recap"><details><summary>How to spot it</summary>
+        <section class="card recap">
+        ${prior.practiceCount?`<p class="small soft">Previous attempts · ${prior.solveCount} of ${prior.practiceCount} solved${prior.lastMiss?' · Last miss: '+esc(STEP[prior.lastMiss]):''}</p>`:''}<details><summary>How to spot it</summary>
         <p>${why}</p>${passed && !quick ? `<p class="small">${threatNote}</p>` : ''}
         <p>In your game you played ${esc(f.played.move)}. ${m.kind==='control'?'That move was fine.':''}</p>
         ${ok?'':'<p>Best line · '+esc(f.best.line.slice(0,4).join(' '))+'</p>'}
@@ -532,7 +534,9 @@ function moveStory(f, t, intro) {
     : fine ? `It holds up: your win chance stays at about ${t.winChance} out of 100.`
       : `Your win chance drops from ${f.winChanceBefore} to ${t.winChance} out of 100.`}`;
   const why = [];
-  if (t.matesIn) why.push(t.matesIn === 1 ? 'It\'s checkmate.' : `It forces checkmate in ${t.matesIn}.`);
+  const evidence=!fine && consequence(f.fen,t.line);
+  if (evidence) why.push(evidence);
+  else if (t.matesIn) why.push(t.matesIn === 1 ? 'It\'s checkmate.' : `It forces checkmate in ${t.matesIn}.`);
   else if (t.draw) why.push('It ends the game in a draw.');
   else if (t.allowsMateIn) why.push(`It allows checkmate in ${t.allowsMateIn}, starting with ${reply}.`);
   else if (t.materialChange > 0) why.push(`It comes out about ${pts(t.materialChange)} ahead${reply ? `, even after their best reply, ${reply}` : ''}.`);
@@ -1157,7 +1161,7 @@ function home() {
   const info=user && profile?.user===user.toLowerCase()?profile:null;
   const {streak,thisWeek}=activity(all.attempts);
   const due=all.moments.filter(m=>m.due_at<=Date.now()).length;
-  const topic=habits(all.games,all.moments)[0];
+  const topic=priorities(all)[0];
   const latest=all.games[0];
   const ratings=formats.map(t=>{
     const delta=weeklyDelta(info,t);
@@ -1197,10 +1201,10 @@ function home() {
 }
 
 function coach() {
-  const list=habits(state.games,state.moments);
+  const list=priorities(state);
   const available = new Set(state.moments.filter(m=>m.due_at<=Date.now()).map(m=>m.theme));
-  view.innerHTML=`<h1>Coaching plan</h1>${filters()}<p class="small soft">Biggest drops in win chance first.</p>
-    ${list.slice(0,5).map((h,i)=>`<details class="fold"><summary>${i+1}. ${esc(h.name)} · ${plural(h.games,'game')}</summary><p>${esc(h.habit)}</p>
+  view.innerHTML=`<h1>Coaching plan</h1>${filters()}<p class="small soft">Based on recent games, practice misses and due reviews.</p>
+    ${list.map((h,i)=>`<details class="fold"><summary>${i+1}. ${esc(h.name)} · ${plural(h.games,'game')}</summary><p>${esc(h.habit)}</p><p class="small soft">${esc(h.reason)}</p>
     <div class="row"><button class="btn main" data-drill="${i}" ${available.has(h.theme)?'':'disabled'}>${available.has(h.theme)?'Train':'Not due'}</button><button class="btn" data-example="${i}">See example</button></div>
     ${transfer(state,h.theme)}</details>`).join('') || '<p>Analyze games to find your first pattern.</p><a class="btn" href="#games">Review games</a>'}`;
   view.onclick=e=>{
