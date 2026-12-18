@@ -1,6 +1,12 @@
-import { lessons } from './lessons.js?v=16';
+const symbols={Blunder:'??',Miss:'×',Mistake:'?',Good:'✓',Best:'★',Brilliant:'!!'};
+export function stamp(mark,compact=false){
+ const name=mark?.label;
+ if(!Object.hasOwn(symbols,name))return '';
+ return `<span class="ratingMark ${name}" title="${name}"><b aria-hidden="true">${symbols[name]}</b><span${compact?' class="sr"':''}>${name}</span></span>`;
+}
+import { lessons } from './lessons.js?v=18';
 import { Chess } from './lib/chess.js';
-import { passTurn, toSan } from './analyze.js';
+import { gradeMove, factGrade, passTurn, toSan } from './analyze.js';
 
 const names = { p:'pawn', n:'knight', b:'bishop', r:'rook', q:'queen', k:'king' };
 const side = c => c === 'w' ? 'White' : 'Black';
@@ -116,6 +122,53 @@ export function explore(el, board, getEngine, player, facts, game = null) {
     $('.tools').after(replies);
   }
 
+  const guide=document.createElement('div');
+  guide.className='moveGuide';
+  strip.parentElement.before(guide);
+  let visible=true, delayed;
+  function annotate(move,mark,arrow,initial){
+    guide.replaceChildren();
+    const primary=move && move.from+move.to;
+    const alternative=mark && mark.best.slice(0,4)!==primary;
+    const arrows=[];
+    if(primary)arrows.push({uci:primary,tone:mark?.label||'played'});
+    if(alternative)arrows.push({uci:mark.best,tone:'Best'});
+    if(arrow&&!primary)arrows.push({uci:arrow.from+arrow.to,tone:tree[0].tone||'played'});
+    if(mark){
+      guide.innerHTML=stamp(mark);
+      const text=document.createElement('strong');
+      text.textContent=move.san;
+      guide.append(text);
+      if(alternative){
+        const c=new Chess(move.before);
+        const u=mark.best;
+        const best=c.move({from:u.slice(0,2),to:u.slice(2,4),promotion:u[4]});
+        const hint=document.createElement('span');
+        hint.className='better';
+        hint.textContent='★ '+best.san;
+        hint.title='Best move instead';
+        guide.append(hint);
+      }
+    }
+    board.reviewMark=mark?{square:move.to,html:stamp(mark,true)}:null;
+    const toggle=document.createElement('button');
+    toggle.className='link';
+    const paint=(first)=>{
+      toggle.textContent=visible?'Hide arrows':'Show arrows';
+      toggle.setAttribute('aria-pressed',String(visible));
+      board.arrows=visible?arrows:[];
+      if(first)first(board.arrows);else board.draw();
+    };
+    toggle.onclick=()=>{visible=!visible;paint()};
+    if(arrows.length)guide.append(toggle);
+    paint(initial);
+  }
+  const legend=document.createElement('details');
+  legend.className='gradeKey';
+  legend.innerHTML='<summary>Move ratings</summary>'+Object.keys(symbols).map(label=>stamp({label})).join(' ')+
+   '<p>Stockfish estimates from the mover’s side. A star shows the best move from the same position. A miss loses a winning chance or mate. Mistakes cost 10+ win points and blunders 25+. Brilliant marks a top move with a sound-looking sacrifice. Ratings can change with search depth.</p>';
+  box.append(legend);
+
   function panel(name) {
     box.dataset.panel=name;
     for(const b of box.querySelectorAll('.tools button')) b.setAttribute('aria-expanded',b.classList.contains(name||'none'));
@@ -144,7 +197,7 @@ export function explore(el, board, getEngine, player, facts, game = null) {
     movesMenu.replaceChildren(new Option('Start position','0'));
     branch.moves.forEach((san,i)=>{
       const part=branch.parent && i>branch.fork?' · Engine':'';
-      movesMenu.add(new Option(moveLabel(i,san)+part,String(i+1)));
+      movesMenu.add(new Option(moveLabel(i,san)+part+(!branch.parent && game.marks[i]?' '+symbols[game.marks[i].label]+' '+game.marks[i].label:''),String(i+1)));
     });
     movesMenu.value=String(index);
     next.disabled=index>=branch.moves.length;
@@ -196,7 +249,7 @@ export function explore(el, board, getEngine, player, facts, game = null) {
 
 
   function show(line) {
-    if (!trees.has(line)) trees.set(line,[{fen:line.fen, moves:line.san, label:game?'Your game':'Original line', at:0, tone:line.tone}]);
+    if (!trees.has(line)) trees.set(line,[{fen:line.fen, moves:line.san, label:game?'Your game':'Original line', at:0, tone:line.tone,test:line.test}]);
     tree=trees.get(line);
     $('.source').textContent = line.of==='game' ? 'Only the first move is from your game. Stockfish projects both sides after it.' :
       line.of==='threat' ? 'Hypothetical threat if the opponent could move again.' : 'Stockfish continuation. Other replies are possible.';
@@ -271,8 +324,43 @@ export function explore(el, board, getEngine, player, facts, game = null) {
     const savedWin=game ? (branch.parent ? undefined : game.graph[index]) : fen!==facts?.fen ? undefined : index===0 ? facts.winChanceBefore :
       index!==1 ? undefined : moves[0]===facts.played.move ? facts.played.winChanceAfter :
       moves[0]===facts.best.move ? facts.winChanceBefore : facts.alternatives?.find(a=>a.move===moves[0])?.winChance;
-    board.show(c.fen(),{savedWin,marks:last?{[last.from]:'last',[last.to]:'last'}:{},
-      arrows:arrow?[{uci:arrow.from+arrow.to,tone:tree[0].tone}]:[]});
+    clearTimeout(delayed);
+    let mark=null;
+    const saved=game&&!branch.parent;
+    if(saved&&index)mark=game.marks[index-1];
+    let shown=last;
+    if(!game&&!branch.parent&&index<=1&&fen===facts?.fen&&moves.length){
+      shown=last||arrow;
+      const option=tree[0].test||facts.alternatives?.find(a=>a.move===shown.san);
+      if(shown.san===facts.best.move)mark=factGrade(facts,{move:shown.san,winChance:facts.winChanceBefore});
+      else if(shown.san===facts.played.move)mark=factGrade(facts);
+      else if(option)mark=factGrade(facts,option);
+    }
+    annotate(shown,mark,arrow,arrows=>board.show(c.fen(),{
+      savedWin,arrows,marks:last?{[last.from]:'last',[last.to]:'last'}:{}
+    }));
+    if(last&&!mark&&(game||branch.parent)){
+      const here=branch, step=index;
+      const valid=()=>here===branch&&step===index&&el.isConnected;
+      delayed=setTimeout(async()=>{
+        if(!valid())return;
+        try{
+          const best=(await search(new Chess(last.before)))[0];
+          if(!valid())return;
+          const pos=new Chess(last.after);
+          const reply=pos.isGameOver()?null:(await search(pos))[0];
+          if(!valid())return;
+          const after=reply?100-reply.win:pos.isCheckmate()?100:50;
+          const result=gradeMove(last,best.pv[0],best.win,after,best.pv,best.mate>0,reply?.mate<0);
+          if(saved&&result){
+            game.marks[step-1]=result;
+            movesMenu.boundBranch=null;
+            gameControls();
+          }
+          annotate(last,result,null);
+        }catch{ /* Keep normal replay available offline. */ }
+      },300);
+    }
     if (game) gameControls();
     else {
       strip.replaceChildren();
@@ -492,5 +580,6 @@ export function explore(el, board, getEngine, player, facts, game = null) {
   menu.onchange=()=>{const target=tree[Number(menu.value)]; jump(target,target.at);};
   back.onclick=()=>jump(branch,index-1);
   next.onclick=()=>jump(branch,index+1);
+  if(game)show.seek=at=>jump(tree[0],at);
   return show;
 }

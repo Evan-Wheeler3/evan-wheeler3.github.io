@@ -1,4 +1,4 @@
-import { balance } from './balance.js?v=16';
+import { balance } from './balance.js?v=18';
 // A small tap-to-move chessboard.
 import { Chess } from './lib/chess.js';
 
@@ -79,6 +79,10 @@ export class Board {
     }).join('');
     const focused = this.el.contains(document.activeElement) ? document.activeElement.dataset.square : null;
     this.el.innerHTML = `<div class="squares">${html}</div><svg class="arrows" viewBox="0 0 8 8" aria-hidden="true">${arrows}</svg>`;
+    if(this.reviewMark){
+      const target=this.el.querySelector('[data-square="'+this.reviewMark.square+'"]');
+      target?.insertAdjacentHTML('beforeend',this.reviewMark.html);
+    }
     this.onDraw?.();
     if (focused) this.el.querySelector(`[data-square="${focused}"]`)?.focus({ preventScroll: true });
   }

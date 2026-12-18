@@ -168,7 +168,7 @@ export async function analyzeGame(engine, game, onProgress = () => {}) {
   const me = game.color;
 
   // First pass: a quick look at every position, as your win chance.
-  const win = [];
+  const win = [], ratings=[];
   for (let i = 0; i < fens.length; i++) {
     const pos = new Chess(fens[i]);
     if (pos.isCheckmate()) win.push(pos.turn() === me ? 0 : 100);
@@ -176,6 +176,7 @@ export async function analyzeGame(engine, game, onProgress = () => {}) {
     else {
       const [l] = await engine.search(fens[i]);
       win.push(pos.turn() === me ? l.win : 100 - l.win);
+      if(moves[i])ratings[i]=l;
     }
     onProgress(0.75 * ((i + 1) / fens.length));
   }
@@ -236,6 +237,42 @@ export async function analyzeGame(engine, game, onProgress = () => {}) {
     if (sig && !run) run = { sig, from: i };
   }
 
-  return { summary: { lessonChecked:true, pressure, moves: Math.ceil(moves.length / 2), graph: win.map(round), endgames }, moments };
+  const marks=moves.map((m,i)=>{
+    const top=ratings[i], reply=ratings[i+1];
+    const after=m.color===me?win[i+1]:100-win[i+1];
+    return top?gradeMove(m,top.pv[0],top.win,after,top.pv,top.mate>0,reply?.mate<0):null;
+  });
+  for(const m of moments)marks[m.ply]=factGrade(m.facts);
+  return { summary: { marks, lessonChecked:true, pressure, moves: Math.ceil(moves.length / 2), graph: win.map(round), endgames }, moments };
 }
 
+
+// Local review labels. Scores use the mover's perspective, on a 0–100 scale.
+export function gradeMove(move,best,before,after,pv=[],mate=false,keepsMate=false){
+ if(!best||!Number.isFinite(before)||!Number.isFinite(after))return null;
+ const top=best===move.from+move.to+(move.promotion||'');
+ const loss=before-after;
+ let label='Good';
+ if(top){
+  label='Best';
+  // Require a verified, accepted sacrifice that stays down material in the PV.
+  if(VALUE[move.piece]>=3 && !move.promotion && before>=50 && after>=48 && pv.length>=4 &&
+     pv[1].slice(2,4)===move.to && VALUE[move.piece]-(VALUE[move.captured]||0)>=2 &&
+     swing(move.before,pv,move.color)<=-2 && new Chess(move.before).moves().length>1) label='Brilliant';
+ }else if((mate&&!keepsMate&&after<90)||(before>=75&&after<=55&&after>=35))label='Miss';
+ else if(loss>=25)label='Blunder';
+ else if(loss>=10)label='Mistake';
+ return {label,best};
+}
+export function factGrade(f,choice){
+ const p=choice||f.played;
+ const move=new Chess(f.fen).move(p.move);
+ const pv=[];
+ if(p.move===f.best.move){
+  const c=new Chess(f.fen);
+  for(const san of f.best.line.slice(0,8)){
+   const m=c.move(san);pv.push(m.from+m.to+(m.promotion||''));
+  }
+ }
+ return gradeMove(move,f.best.uci,f.winChanceBefore,p.winChance??p.winChanceAfter,pv,!!f.best.mateIn,!!p.matesIn);
+}

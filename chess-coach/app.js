@@ -1,10 +1,10 @@
-import { explore, consequence } from './explore.js?v=17';
-import { activity, report, transfer, breakdown } from './journey.js?v=17';
-import { compare, lenses, profile, week, memory } from './studio.js?v=17';
+import { explore, consequence, stamp } from './explore.js?v=18';
+import { activity, report, transfer, breakdown } from './journey.js?v=18';
+import { compare, lenses, profile, week, memory } from './studio.js?v=18';
 import { Chess } from './lib/chess.js';
 import { getEngine } from './engine.js';
 import { Board } from './board.js';
-import { analyzeGame, passTurn, swing, toSan, THEMES } from './analyze.js';
+import { factGrade, analyzeGame, passTurn, swing, toSan, THEMES } from './analyze.js';
 import { formats, weeklyDelta, fromChessCom, fromPgn } from './importer.js';
 import { open, api, backup, restore, aiKey, AI_MODEL } from './backend.js';
 import { priorities, gameLesson, earlierPattern, habits, endgameTable, openingTable, session, library } from './insights.js';
@@ -510,7 +510,7 @@ function exercise(m, n, total, lessonMode=null) {
         choice: `You had a good move on your list (${esc(tested.filter(good).map((t) => t.move).join(', '))}) and passed it over for ${esc(pick.move)}.`,
         search: `${esc(f.best.move)} never made your list, so you couldn't have chosen it.`,
       }[failed];
-      view.innerHTML = `<div class="busy"><div id="summary"><div class="verdict ${ok ? 'ok' : ''}"><h2>${ok?'Good choice · '+esc(pick.move):'Try '+esc(f.best.move)+' instead of '+esc(pick.move)}</h2>
+      view.innerHTML = `<div class="busy"><div id="summary">${stamp(factGrade(f,pick))}<div class="verdict ${ok ? 'ok' : ''}"><h2>${ok?'Good choice · '+esc(pick.move):'Try '+esc(f.best.move)+' instead of '+esc(pick.move)}</h2>
         <p>${ok?'Best line · '+esc(f.best.line.slice(0,4).join(' ')):esc(moveStory(f,pick,'').why || why)}</p></div>
         <section class="card recap">
         ${prior.practiceCount?`<p class="small soft">Previous attempts · ${prior.solveCount} of ${prior.practiceCount} solved${prior.lastMiss?' · Last miss: '+esc(STEP[prior.lastMiss]):''}</p>`:''}<details><summary>How to spot it</summary>
@@ -1007,6 +1007,8 @@ async function gameReview(id,showTurns=false) {
   const moves = c.history({ verbose: true });
   const mistakes = g.moments.filter((m) => m.kind === 'mistake');
   const graph = g.summary?.graph || [];
+  const marks=[...(g.summary?.marks||[])];
+  for(const m of g.moments)marks[m.ply]=factGrade(m.facts);
   const pts = graph.map((w, i) => `${(i / Math.max(1, graph.length - 1)) * 300},${100 - w}`).join(' ');
   view.innerHTML = `<div class="busy"><div class="gamehead"><a href="#games">‹ Games</a><h1>${esc(g.white)} v ${esc(g.black)}</h1></div>
     <p class="soft small">${esc(g.opening || '')}${/^https:\/\//.test(g.url || '') ? ` <a href="${esc(g.url)}" target="_blank" rel="noopener">Open original</a>` : ''}</p>
@@ -1015,16 +1017,39 @@ async function gameReview(id,showTurns=false) {
     <button class="btn main lessonStart" id="practiceGame">${!g.analyzed_at?'Analyze & practice this game':gameLesson(g).repeat?'Replay practice · unscored':'Practice this game'}</button>
     <h2 style="margin-top:20px">${g.analyzed_at ? (mistakes.length ? 'Turning points' : 'No big mistakes in this one') : 'Not analyzed yet'}</h2>
     ${g.analyzed_at?'':'<button class="btn" id="oneGame">Analyze only</button><div id="oneStatus"></div>'}
-    <ul class="list">${mistakes.map((m) => `<li><button class="item" data-moment="${esc(m.id)}"><span class="tag num">${m.facts.moveNumber}${m.facts.you === 'white' ? '.' : '…'} ${esc(m.facts.played.move)}</span><span class="grow">${esc(THEMES[m.theme].name)}</span><span class="small soft num">−${Math.round(m.win_loss)}</span></button></li>`).join('')}</ul></div></div></div>
+    <ul class="list">${mistakes.map((m) => `<li><button class="item" data-moment="${esc(m.id)}">${stamp(marks[m.ply],true)}<span class="tag num">${m.facts.moveNumber}${m.facts.you === 'white' ? '.' : '…'} ${esc(m.facts.played.move)}</span><span class="grow">${esc(THEMES[m.theme].name)}</span><span class="small soft num">−${Math.round(m.win_loss)}</span></button></li>`).join('')}</ul></div></div></div>
     <section id="position" class="busy" hidden><button class="link" id="backTurns">← Turning points</button>
       <strong id="turnTitle"></strong><div id="detail"></div></section>`;
   const board = new Board($('#board'), { orientation: g.color });
-  const review = explore($('#replay'), board, getEngine, g.color, null, {graph,moves});
+  const review = explore($('#replay'), board, getEngine, g.color, null, {graph,moves,marks});
   lenses(board);
   review({fen:moves[0]?.before || c.fen(),san:moves.map(m=>m.san),of:'replay'});
   const game = $('#gameViews').parentElement;
   const position = $('#position');
   const choose=panels($('#gameViews'),'Game review',[['Replay',[$('#replay')]],['Turning points',[$('#turns')]]]);
+  if(g.summary?.marks?.length){
+    const counts=document.createElement('div');
+    counts.className='gradeCounts';
+    for(const label of ['Blunder','Miss','Mistake','Good','Best','Brilliant']){
+      const plies=moves.flatMap((mv,i)=>mv.color===g.color&&marks[i]?.label===label?[i+1]:[]);
+      if(!plies.length)continue;
+      let at=0;
+      const button=document.createElement('button');
+      button.innerHTML=stamp({label})+' <strong>'+plies.length+'</strong>';
+      button.onclick=()=>{
+        choose('Replay');
+        review.seek(plies[at++%plies.length]);
+        $('#replay').scrollIntoView({block:'start'});
+      };
+      counts.append(button);
+    }
+    if(counts.childElementCount){
+      const title=document.createElement('p');
+      title.className='small soft';
+      title.textContent='Your moves · Tap a rating to cycle through them';
+      $('#practiceGame').before(title,counts);
+    }
+  }
   if(showTurns) choose('Turning points');
   $('#practiceGame').onclick=()=>openLesson(id);
   const one=$('#oneGame');
