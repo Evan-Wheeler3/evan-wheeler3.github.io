@@ -50,7 +50,7 @@ test('Course lines are legal and checkpoints belong to the training side',()=>{
   assert.ok(!ids.has(ch.id));ids.add(ch.id);
   for(const [i,m] of moves.entries())assert.ok(explanation(m,ch.moves.slice(i)).why);
  }
- assert.equal(ids.size,12);
+ assert.equal(ids.size,33);
 });
 test('Clean recalls space reviews apart, assisted drills reset the interval',()=>{
  const first=schedule(null,true,0);
@@ -62,7 +62,22 @@ test('Clean recalls space reviews apart, assisted drills reset the interval',()=
 test('Every guided variation has depth and a note for every new player move',()=>{
  for(const c of courses)for(const l of c.chapters.slice(1)){
   assert.ok(l.moves.length>=15);
+  if(l.focus){assert.ok(l.moves[l.focus]&&l.goal&&l.why);continue}
   assert.equal(l.moves.length-l.notes.length,c.chapters[0].moves.length+1);
   assert.ok(l.notes.every(note=>note.trim().length>0));
  }
+});
+import {choices,blackReply,sampleGames,examCards,frequency} from './italian.js';
+test('Italian practice accepts each branch and checks distinct decisions',async()=>{
+ const lines=courses.find(c=>c.id==='italian').chapters.slice(1);
+ assert.equal(new Set(lines.map(l=>l.moves.join(' '))).size,23);
+ for(const l of lines)l.moves.forEach((move,i)=>assert.ok(choices(lines,l.moves.slice(0,i)).includes(move)));
+ const cards=examCards(lines);
+ assert.equal(new Set(cards.map(c=>c.line.moves.slice(0,c.i).join(' '))).size,5);
+ const rows=await sampleGames([{id:'example',color:'w',time_class:'rapid'}],async()=>({pgn:'[BlackElo "1400"]\n1. e4 e5 2. Nf3 Nc6 3. Bc4 {clock} Nf6 4. Ng5'}),{rapid:1280});
+ assert.equal(rows[0].near,true);
+ assert.ok(frequency(lines,rows).size);
+ const prefix=rows[0].moves.slice(0,5);
+ const replies=choices(lines,prefix);
+ assert.equal(blackReply(lines,prefix,rows,{},()=> (replies.indexOf('Nf6')+2)/(replies.length+2)),'Nf6');
 });

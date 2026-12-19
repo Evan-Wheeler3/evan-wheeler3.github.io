@@ -1,4 +1,5 @@
-import {courses,schedule} from './courses.js?v=24';
+import {units,sampleGames,frequency,choices,blackReply,examCards} from './italian.js?v=25';
+import {courses,schedule} from './courses.js?v=25';
 import {catalog,bookMove} from './book.js?v=21';
 import {Chess} from './lib/chess.js';
 import {Board} from './board.js';
@@ -113,6 +114,8 @@ function history(line){
 }
 function brief(line,i){
  const m=history(line)[i];
+ if(line.focus===i)return line.goal;
+ if(line.focus&&i===line.moves.length-1)return line.why;
  const written=line.notes?.[i-line.moves.length+line.notes.length];
  if(written)return written;
  const note=ideas[key(line,i)]||explanation(m,line.moves.slice(i)).why;
@@ -121,11 +124,11 @@ function brief(line,i){
 const featured=['Ruy Lopez','Italian Game','Sicilian Defense','London System','Caro-Kann Defense','French Defense','English Opening','Queen’s Gambit'];
 const searchIndex=catalog.map(l=>({l,name:clean(l.name),san:clean(l.path)}));
 const popular=featured.map(n=>searchIndex.find(x=>x.name.slice(4)===clean(n)||x.name.endsWith(' '+clean(n)))?.l).filter(Boolean);
-export function trainer(view,{esc,save,progress,back}){
+export function trainer(view,{esc,save,progress,back,games=[],read,ratings}){
  let path='';
  try{path=decodeURIComponent(location.hash.slice('#openings/'.length))}catch{}
  if(/^lesson-(italian|caro|spanish|sicilian)-[12]$/.test(path))path+='-full';
- const course=courses.find(c=>path==='course-'+c.id||c.chapters.some(l=>path==='lesson-'+l.id));
+ const course=courses.find(c=>(c.id==='italian'&&/^unit-[0-6]$/.test(path))||path==='course-'+c.id||c.chapters.some(l=>path==='lesson-'+l.id));
  const chapter=course?.chapters.find(l=>path==='lesson-'+l.id);
  const current=chapter||course?.chapters[0]||catalog.find(l=>l.path===path);
  const learned=new Set(progress._moves||[]);
@@ -161,6 +164,7 @@ export function trainer(view,{esc,save,progress,back}){
    $('#next').onclick=()=>tiles(lines,start+4);
   }
  }
+ let personal=[];
  const records=progress._courses||{};
  const completed=c=>c.chapters.filter(l=>records[l.id]).length;
  const due=c=>c.chapters.filter(l=>records[l.id]?.due<=Date.now()).sort((a,b)=>records[a.id].due-records[b.id].due);
@@ -170,7 +174,7 @@ export function trainer(view,{esc,save,progress,back}){
   const order=courses.slice().sort((a,b)=>Number(!!due(b).length)-Number(!!due(a).length)||
    Math.max(0,...b.chapters.map(x=>records[x.id]?.at||0))-Math.max(0,...a.chapters.map(x=>records[x.id]?.at||0)));
   $('#results').innerHTML='<div class="squareGrid courses">'+order.map((c,i)=>
-   `<a class="square" href="${courseLink(c)}"><span>${c.side==='w'?'White':'Black'} · ${due(c).length?due(c).length+' due':completed(c)+'/3'}</span><i>${icon(i)}</i><b>${esc(c.name)}</b></a>`).join('')+'</div><button class="link" id="browseBook">Browse all openings →</button>';
+   `<a class="square" href="${courseLink(c)}"><span>${c.side==='w'?'White':'Black'} · ${due(c).length?due(c).length+' due':completed(c)+'/'+c.chapters.length}</span><i>${icon(i)}</i><b>${esc(c.name)}</b></a>`).join('')+'</div><button class="link" id="browseBook">Browse all openings →</button>';
   $('#browseBook').onclick=()=>tiles([...new Set([...recent.slice(0,2),...popular,...catalog])]);
  };
  let missed;
@@ -206,7 +210,125 @@ export function trainer(view,{esc,save,progress,back}){
     }).join('')}</div>
    </div>`);
  }
+ function italianMap(){
+  const playable=course.chapters.slice(1);
+  const ready=playable.filter(l=>records[l.id]);
+  const stats=frequency(playable,personal);
+  const ranked=playable.filter(l=>!records[l.id]&&stats.has(l.id))
+    .sort((a,b)=>stats.get(b.id).score-stats.get(a.id).score);
+  const first=course.chapters.slice(0,3).find(l=>!records[l.id]);
+  const target=due(course)[0]||first||ranked[0]||course.chapters.find(l=>!records[l.id]);
+  const group=units.find((u,i)=>path==='unit-'+i);
+  if(group){
+   const set=course.chapters.filter(l=>l.group===group[0]);
+   const active=set.find(l=>!records[l.id])||set.find(l=>records[l.id].due<=Date.now());
+   const steps=set.map(l=>({href:chapterLink(l),title:l.title,done:!!records[l.id],active:active===l,
+    note:stepSet(l,'w').length+' moves'+(stats.has(l.id)?' · Similar to '+stats.get(l.id).count+' games':'')}));
+   route(group[0],'Italian Game',steps);
+   $('.labTop a').href=courseLink(course);$('.labTop a').textContent='‹ Italian';
+   return;
+  }
+  const total=completed(course);
+  screen(head('Italian Game')+`<div class="itMap"><div class="heading"><strong>White repertoire</strong><small>${total} / ${course.chapters.length}</small></div>
+   <progress max="${course.chapters.length}" value="${total}"></progress>
+   ${target?`<a class="courseLead" href="${chapterLink(target)}"><small>${records[target.id]?'Review due':!total?'Start here':!first&&stats.has(target.id)?'From your games':'Continue'} · ${esc(target.group)}</small><strong>${esc(target.title)} →</strong></a>`:''}
+   <div class="itModes"><button class="btn" id="spar">Play vs Black</button><button class="btn" id="exam">Skill check</button></div>
+   <div class="itUnits">${units.map(([title],i)=>{
+    const set=course.chapters.filter(l=>l.group===title),n=set.filter(l=>records[l.id]).length;
+    return `<a href="#openings/unit-${i}"><b>${n===set.length?'✓':i+1}</b><span>${esc(title)}</span><small>${n}/${set.length} ›</small></a>`;
+   }).join('')}</div>
+   ${completed(course)>=2?'<button class="link" id="mixCourse">Mix learned positions</button>':''}
+   <p class="small soft" id="personal"></p></div>`);
+  if($('#mixCourse'))$('#mixCourse').onclick=mix;
+  $('#personal').textContent=personal.length?personal.length+' Italian games as White · '+personal.filter(x=>x.near).length+' within 200 rating points.':'No matching games yet. Practice uses the course lines.';
+  $('#spar').onclick=()=>{
+   screen(head('Play as White',true)+`<h1>Read Black’s reply</h1><p>Start from move one. Black chooses a course reply after each move. Any continuation in the selected repertoire counts.</p>
+    <div class="squareGrid">${action('only','♞','Learned',ready.length+' lines',!ready.length)}${action('any','♜','All lines',playable.length+' lines')}</div>
+    <p class="soft small">Black favors replies from your games and positions you missed. The variation stays hidden.</p>`);
+   $('#exit').onclick=italianMap;
+   $('#only').onclick=()=>blind(ready,false);
+   $('#any').onclick=()=>blind(playable,false);
+  };
+  $('#exam').onclick=()=>{
+   screen(head('Skill check',true)+`<h1>Five decisions</h1><p>Play White in five positions across the Italian. One attempt each. Any move in this course counts.</p>
+    <button class="btn main" id="takeExam">Start check</button><p class="soft">${progress._exam?'Last result · '+Number(progress._exam.score)+'/5':''}</p>`);
+   $('#exit').onclick=italianMap;
+   $('#takeExam').onclick=()=>blind(playable,true);
+  };
+ }
+ function blind(lines,test){
+  queue=[];phase="Blind";
+  const cards=test?examCards(lines):[];
+  const errors={...progress._italianErrors};
+  let prefix=[],assisted=false,attempts=[],pos;
+  screen(head(test?'Skill check':'Play as White',true)+'<div id="caption"></div><div id="stage"></div><div id="bubble" role="status"></div><div id="buttons"></div>');
+  $('#exit').onclick=italianMap;
+  board=new Board($('#stage'),{orientation:'w'});board.updateBalance=()=>{};
+  function nextPosition(){
+   if(test){
+    const t=cards[attempts.length];
+    if(!t)return end();
+    prefix=t.line.moves.slice(0,t.i);
+   }
+   assisted=false;
+   pos=new Chess();let last;
+   for(const san of prefix)last=pos.move(san);
+   const options=choices(lines,prefix);
+   if(!options.length)return end();
+   $('#caption').textContent=test?'Position '+(attempts.length+1)+' of 5':'White to move';
+   board.onMove=play;
+   const marks=last?{[last.from]:'last',[last.to]:'last'}:{};
+   board.show(pos.fen(),{marks});
+   say(last?'After '+last.san:'Your move',test?'Find a course move.':'Choose your continuation.');
+   $('#buttons').replaceChildren();
+   if(!test){
+    $('#buttons').innerHTML='<button id="help" class="link">Show a move</button>';
+    $('#help').onclick=()=>{
+     assisted=true;
+     const m=new Chess(pos.fen()).move(options[0]);
+     board.show(pos.fen(),{marks,arrows:[{uci:m.from+m.to,tone:'good'}]});
+     say(m.san,'Try this continuation.');
+    };
+   }
+   function play(mv){
+    const ok=options.includes(mv.san),id=prefix.join(' ');
+    const line=lines.find(l=>prefix.every((s,i)=>s===l.moves[i])&&(!ok||l.moves[prefix.length]===mv.san));
+    if(!test&&!ok){
+     assisted=true;say(mv.san,'Outside this repertoire. Try another move.');return;
+    }
+    const clean=ok&&!assisted;
+    errors[id]=Math.max(0,(errors[id]||0)+(clean?-1:2));
+    save('_italianErrors',errors);
+    attempts.push({line,clean,index:prefix.length,move:mv.san,expected:options});
+    board.onMove=null;$('#buttons').replaceChildren();
+    if(test){nextPosition();return}
+    const m=pos.move(mv.san);
+    board.show(pos.fen(),{marks:{[m.from]:'last',[m.to]:'last'}});
+    say(m.san,brief(line,prefix.length));prefix.push(m.san);
+    later(1000,()=>{
+     const san=blackReply(lines,prefix,personal,errors);
+     if(!san)return end();
+     const replyLine=lines.find(l=>[...prefix,san].every((s,i)=>s===l.moves[i]));
+     prefix.push(san);
+     reply(replyLine,prefix.length-1,nextPosition);
+    });
+   }
+  }
+  function end(){
+   const score=attempts.filter(a=>a.clean).length;
+   if(test)save('_exam',{time:Date.now(),score});
+   const last=attempts.at(-1),misses=attempts.filter(a=>!a.clean);
+   screen(head(test?'Skill check':'Line complete',true)+`<h1>${score} / ${attempts.length} unaided</h1>
+    ${test?'':`<h2>${esc(last.line.title)}</h2><p>${esc(last.line.why)}</p>`}
+    ${misses.length?'<p>Review these decisions</p>':'<p>Every move matched the repertoire.</p>'}
+    <div class="path23">${(test?attempts:misses).map(a=>`<a href="${chapterLink(a.line)}"><b>${a.clean?'✓':'↻'}</b><span>${esc(a.line.title)}<small>${esc(label(a.index,a.move))}${a.clean?'':' · Try '+esc(a.expected.join(' or '))}</small></span>›</a>`).join('')}</div>
+    <button class="btn main" id="again">Play again</button>`);
+   $('#exit').onclick=italianMap;$('#again').onclick=()=>blind(lines,test);
+  }
+  nextPosition();
+ }
  function roadmap(){
+  if(course.id==='italian')return italianMap();
 
   const target=course.chapters.find(l=>!records[l.id])||due(course)[0];
   const steps=course.chapters.map((l,i)=>{
@@ -271,7 +393,15 @@ export function trainer(view,{esc,save,progress,back}){
   $('#redo').insertAdjacentHTML('afterend','<button class="link" id="studyAgain">Relearn</button>');
   $('#studyAgain').onclick=()=>begin('Learn',stepSet(chapter,side));
  }
- if(course){side=course.side;return startCourse()}
+ if(course){
+  side=course.side;
+  if(course.id==='italian'&&!chapter&&games.length){
+   screen('<p role="status">Checking your Italian games…</p>');
+   sampleGames(games,read,ratings).then(rows=>{if(root.isConnected){personal=rows;startCourse()}});
+   return;
+  }
+  return startCourse();
+ }
  if(!current){
   screen(head('Opening trainer')+`<input type="search" aria-label="Find an opening" placeholder="Search openings, moves or ECO" value=""><div id="results"></div>`);
   const field=$('input');
@@ -289,7 +419,7 @@ export function trainer(view,{esc,save,progress,back}){
   return `<button id="${id}" class="square" ${disabled?'disabled':''}><i>${glyph}</i><b>${esc(title)}</b><span>${esc(sub)}</span></button>`;
  }
  function hub(){
-  if(course){location.hash=courseLink(course);return}
+  if(course){location.hash=chapter?.group?'#openings/unit-'+units.findIndex(u=>u[0]===chapter.group):courseLink(course);return}
 
   const variants=related.filter(l=>l.path.startsWith(path+' ')&&l.moves.length>=13);
   const continuation=variants.find(l=>stepSet(l,side).some(t=>!learned.has(key(l,t.i))))||variants[0];
@@ -405,7 +535,7 @@ export function trainer(view,{esc,save,progress,back}){
   const next=document.createElement('button');
   next.className='btn main';
   next.id='nextMove';
-  next.textContent=queue.length?'Next move →':phase==='Learn'?(course?'Check the idea →':'Start practice →'):'See results →';
+  next.textContent=phase==='Blind'||queue.length?'Next move →':phase==='Learn'?(course?'Check the idea →':'Start practice →'):'See results →';
   next.style.flex='1';
   next.onclick=()=>{next.disabled=true;done()};
   $('#buttons').replaceChildren(next);

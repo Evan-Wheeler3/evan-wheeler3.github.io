@@ -489,3 +489,12 @@ body:has(.walk) main{padding-top:max(10px,env(safe-area-inset-top))}
 .here .stone::before{content:'';margin-left:5px;border:10px solid transparent;border-left:16px solid currentColor;border-right:0}
 .walk .plan{margin:0 6px}
 .walk .plan .link{display:block;margin-top:6px}
+
+.itMap .courseLead{padding:15px 18px;margin:12px 0}
+.itMap .heading{margin:8px 0}
+.itModes,.itUnits{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.itUnits{margin:14px 0}
+.itUnits a{padding:13px;display:flex;flex-direction:column;justify-content:space-between;min-height:114px;gap:6px;border-radius:17px;background:var(--card);color:var(--ink);text-decoration:none;border:1px solid var(--line)}
+.itUnits b{color:var(--navy)}
+.itUnits span{font-weight:650;line-height:1.15}
+.itUnits small{color:var(--soft)}

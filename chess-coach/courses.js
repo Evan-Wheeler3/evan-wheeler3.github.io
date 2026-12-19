@@ -1,3 +1,4 @@
+import {orderItalian} from './italian.js?v=25';
 // The final position in each branch is the checkpoint. Notes align to the last moves.
 export const courses=[
   {
@@ -259,6 +260,7 @@ export const courses=[
     ]
   }
 ];
+courses[0].chapters=orderItalian(courses[0].chapters);
 for(const c of courses)for(const l of c.chapters){
  l.moves=l.path.split(' ');
  l.name='Course · '+l.title;

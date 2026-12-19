@@ -1,8 +1,8 @@
-import {trainer} from './trainer.js?v=24';
-import { openingTrail, trainerLink } from './book.js?v=24';
-import { explore, consequence, stamp } from './explore.js?v=24';
-import { activity, report, transfer, breakdown } from './journey.js?v=24';
-import { compare, lenses, profile, week, memory } from './studio.js?v=24';
+import {trainer} from './trainer.js?v=25';
+import { openingTrail, trainerLink } from './book.js?v=25';
+import { explore, consequence, stamp } from './explore.js?v=25';
+import { activity, report, transfer, breakdown } from './journey.js?v=25';
+import { compare, lenses, profile, week, memory } from './studio.js?v=25';
 import { Chess } from './lib/chess.js';
 import { getEngine } from './engine.js';
 import { Board } from './board.js';
@@ -163,7 +163,7 @@ let openGame = null;
 let resumeOpening=null;
 function openings(){
  const progress=config().openingProgress||{};
- trainer(view,{esc,progress,back:!!openGame,save:async(path,entry)=>{
+ trainer(view,{esc,progress,games:all.games,ratings:config().profile?.ratings,read:id=>api('GET','games/'+enc(id)),back:!!openGame,save:async(path,entry)=>{
    progress[path]=entry;
    try{await api('PUT','settings',{openingProgress:progress});await refresh()}
    catch{toast('Could not save opening practice.')}
