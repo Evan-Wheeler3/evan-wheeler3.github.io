@@ -1,5 +1,5 @@
-import {units,sampleGames,frequency,choices,blackReply,examCards} from './italian.js?v=25';
-import {courses,schedule} from './courses.js?v=25';
+import {units,sampleGames,frequency,choices,blackReply,examCards} from './italian.js?v=26';
+import {courses,schedule} from './courses.js?v=26';
 import {catalog,bookMove} from './book.js?v=21';
 import {Chess} from './lib/chess.js';
 import {Board} from './board.js';
@@ -197,7 +197,7 @@ export function trainer(view,{esc,save,progress,back,games=[],read,ratings}){
  }
 
  function route(title,subtitle,steps){
-  screen(head(side==='w'?'Play White':'Play Black')+`
+  screen(head(side==='w'?'As White':'As Black')+`
    <div class="walk">
     <header><h1>${esc(title)}</h1><p>${esc(subtitle)}</p></header>
     <div class="trail24">${steps.map(({href,id,done,active,title,note,disabled},i)=>{
@@ -218,33 +218,27 @@ export function trainer(view,{esc,save,progress,back,games=[],read,ratings}){
     .sort((a,b)=>stats.get(b.id).score-stats.get(a.id).score);
   const first=course.chapters.slice(0,3).find(l=>!records[l.id]);
   const target=due(course)[0]||first||ranked[0]||course.chapters.find(l=>!records[l.id]);
-  const group=units.find((u,i)=>path==='unit-'+i);
-  if(group){
-   const set=course.chapters.filter(l=>l.group===group[0]);
-   const active=set.find(l=>!records[l.id])||set.find(l=>records[l.id].due<=Date.now());
-   const steps=set.map(l=>({href:chapterLink(l),title:l.title,done:!!records[l.id],active:active===l,
-    note:stepSet(l,'w').length+' moves'+(stats.has(l.id)?' · Similar to '+stats.get(l.id).count+' games':'')}));
-   route(group[0],'Italian Game',steps);
-   $('.labTop a').href=courseLink(course);$('.labTop a').textContent='‹ Italian';
-   return;
-  }
-  const total=completed(course);
-  screen(head('Italian Game')+`<div class="itMap"><div class="heading"><strong>White repertoire</strong><small>${total} / ${course.chapters.length}</small></div>
-   <progress max="${course.chapters.length}" value="${total}"></progress>
-   ${target?`<a class="courseLead" href="${chapterLink(target)}"><small>${records[target.id]?'Review due':!total?'Start here':!first&&stats.has(target.id)?'From your games':'Continue'} · ${esc(target.group)}</small><strong>${esc(target.title)} →</strong></a>`:''}
-   <div class="itModes"><button class="btn" id="spar">Play vs Black</button><button class="btn" id="exam">Skill check</button></div>
-   <div class="itUnits">${units.map(([title],i)=>{
-    const set=course.chapters.filter(l=>l.group===title),n=set.filter(l=>records[l.id]).length;
-    return `<a href="#openings/unit-${i}"><b>${n===set.length?'✓':i+1}</b><span>${esc(title)}</span><small>${n}/${set.length} ›</small></a>`;
-   }).join('')}</div>
-   ${completed(course)>=2?'<button class="link" id="mixCourse">Mix learned positions</button>':''}
-   <p class="small soft" id="personal"></p></div>`);
+  const group=units.find((u,i)=>path==='unit-'+i)||units.find(u=>u[0]===target?.group)||units[0];
+  const set=course.chapters.filter(l=>l.group===group[0]);
+  const active=set.includes(target)?target:set.find(l=>!records[l.id])||set.find(l=>records[l.id].due<=Date.now());
+  route('Italian Game','',set.map(l=>({
+   href:chapterLink(l),title:l.title,done:!!records[l.id],active:active===l,
+   note:(active===l?(records[l.id]?'Review':completed(course)?'Continue':'Start here')+' · ':'')+l.variation
+  })));
+  $('.labTop a').href='#openings';$('.labTop a').textContent='‹ Openings';
+  $('.walk header p').outerHTML=`<select class="sectionPicker" aria-label="Course section">${units.map((u,i)=>
+   `<option value="${i}" ${u===group?'selected':''}>${i+1} of ${units.length} · ${esc(u[0])}</option>`).join('')}</select>`;
+  $('.sectionPicker').onchange=e=>location.hash='#openings/unit-'+e.target.value;
+  $('.walk').insertAdjacentHTML('beforeend',`<details class="morePractice"><summary>Extra practice</summary>
+    <button class="link" id="spar">Practice as White</button>
+    <button class="link" id="exam">Try five positions</button>
+    ${completed(course)>=2?'<button class="link" id="mixCourse">Shuffle learned positions</button>':''}
+    ${personal.length?'<small>Based on '+personal.length+' of your Italian games.</small>':''}</details>`);
   if($('#mixCourse'))$('#mixCourse').onclick=mix;
-  $('#personal').textContent=personal.length?personal.length+' Italian games as White · '+personal.filter(x=>x.near).length+' within 200 rating points.':'No matching games yet. Practice uses the course lines.';
   $('#spar').onclick=()=>{
-   screen(head('Play as White',true)+`<h1>Read Black’s reply</h1><p>Start from move one. Black chooses a course reply after each move. Any continuation in the selected repertoire counts.</p>
+   screen(head('Play as White',true)+`<h1>Practice as White</h1><p>Play from move one. Black varies its replies.</p>
     <div class="squareGrid">${action('only','♞','Learned',ready.length+' lines',!ready.length)}${action('any','♜','All lines',playable.length+' lines')}</div>
-    <p class="soft small">Black favors replies from your games and positions you missed. The variation stays hidden.</p>`);
+    <p class="soft small"></p>`);
    $('#exit').onclick=italianMap;
    $('#only').onclick=()=>blind(ready,false);
    $('#any').onclick=()=>blind(playable,false);
@@ -436,10 +430,11 @@ export function trainer(view,{esc,save,progress,back,games=[],read,ratings}){
    {id:'shuffle',title:'Mix the positions',note:'Practice across the opening'}
   ];
   route(short(current),current.name.slice(0,3),steps);
-  $('.labTop strong').innerHTML=`<button class="link" id="switchSide" ${current.moves.length===1?'disabled':''}>${side==='w'?'White':'Black'} ⇄</button>`;
+  $('.walk').insertAdjacentHTML('beforeend',`<button class="link" id="switchSide" ${current.moves.length===1?'disabled':''}>${side==='w'?'White':'Black'} ⇄</button>`);
   $('.walk header p').textContent=current.name.slice(0,3);
   $('.walk').insertAdjacentHTML('beforeend',`<details class="plan"><summary>Opening plan</summary><p>${esc(themes.find(([re])=>re.test(current.name))?.[1]||'Watch which central pawn exchanges open a file toward the king.')}</p>${esc(current.moves.map((s,i)=>i%2?s:label(i,s)).join(' '))}${extended?'<button class="link" id="exact">Practice just these moves</button>':''}</details>`);
   if($('#exact'))$('#exact').onclick=()=>begin('Recall',stepSet(current,side));
+  $('.walk .plan').append($('#switchSide'));
   $('#switchSide').onclick=()=>{side=side==='w'?'b':'w';hub()};
   if(continuation&&!extended) $('.walk').insertAdjacentHTML('beforeend','<button class="link" id="lines">All variations</button>');
   if(courseMatch)$('.walk').insertAdjacentHTML('beforeend','<a class="link" href="'+courseLink(courseMatch)+'">Guided course →</a>');

@@ -1,8 +1,8 @@
-import {trainer} from './trainer.js?v=25';
-import { openingTrail, trainerLink } from './book.js?v=25';
-import { explore, consequence, stamp } from './explore.js?v=25';
-import { activity, report, transfer, breakdown } from './journey.js?v=25';
-import { compare, lenses, profile, week, memory } from './studio.js?v=25';
+import {trainer} from './trainer.js?v=26';
+import { openingTrail, trainerLink } from './book.js?v=26';
+import { explore, consequence, stamp } from './explore.js?v=26';
+import { activity, report, transfer, breakdown } from './journey.js?v=26';
+import { compare, lenses, profile, week, memory } from './studio.js?v=26';
 import { Chess } from './lib/chess.js';
 import { getEngine } from './engine.js';
 import { Board } from './board.js';

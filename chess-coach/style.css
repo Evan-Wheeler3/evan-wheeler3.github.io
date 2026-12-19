@@ -490,11 +490,13 @@ body:has(.walk) main{padding-top:max(10px,env(safe-area-inset-top))}
 .walk .plan{margin:0 6px}
 .walk .plan .link{display:block;margin-top:6px}
 
-.itMap .courseLead{padding:15px 18px;margin:12px 0}
-.itMap .heading{margin:8px 0}
-.itModes,.itUnits{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.itUnits{margin:14px 0}
-.itUnits a{padding:13px;display:flex;flex-direction:column;justify-content:space-between;min-height:114px;gap:6px;border-radius:17px;background:var(--card);color:var(--ink);text-decoration:none;border:1px solid var(--line)}
-.itUnits b{color:var(--navy)}
-.itUnits span{font-weight:650;line-height:1.15}
-.itUnits small{color:var(--soft)}
+
+.walk .sectionPicker{width:100%;padding:12px;border-radius:14px;font:600 1rem system-ui;background:var(--card);color:var(--ink);border:1px solid var(--line)}
+.walk:has(.sectionPicker) header{padding:8px 0}
+.walk:has(.sectionPicker) .stop24{height:clamp(86px,12svh,104px);gap:14px}
+.walk:has(.sectionPicker) .stopText b{font-size:1.1rem;line-height:1.3}
+.walk:has(.sectionPicker) .stopText small{font-size:.92rem}
+.morePractice{margin-top:16px;border-top:1px solid var(--line);padding:14px 0}
+.morePractice summary{font-weight:600;cursor:pointer;padding:6px}
+.morePractice .link,.morePractice small{display:block;padding:12px 6px}
+@media(max-width:390px){.walk:has(.sectionPicker) .stop24:nth-child(even){margin-left:0;width:100%}.walk:has(.sectionPicker) .stop24 svg{width:1px;left:30px}}

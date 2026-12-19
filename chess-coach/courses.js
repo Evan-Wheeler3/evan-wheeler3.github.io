@@ -1,4 +1,4 @@
-import {orderItalian} from './italian.js?v=25';
+import {orderItalian} from './italian.js?v=26';
 // The final position in each branch is the checkpoint. Notes align to the last moves.
 export const courses=[
   {
@@ -261,7 +261,44 @@ export const courses=[
   }
 ];
 courses[0].chapters=orderItalian(courses[0].chapters);
+const lessonNames={
+  "italian-0": "Start with e4, Nf3 and Bc4",
+  "italian-1-full": "Play c3, then d4",
+  "it-main": "Finish with Re1 and Ne4",
+  "italian-2-full": "Meet …Nf6 with d3",
+  "it-quiet": "Meet …Bc5 with d3",
+  "it-pressure": "Challenge …Bg4 with h3",
+  "it-castle": "Play c3, then d3",
+  "it-center": "After …Bb6, play Nc3",
+  "it-solid": "Meet …d6 with d4",
+  "it-scotch": "After …exd4, push e5",
+  "it-max": "Castle before e5",
+  "it-knights": "Check with Bb5+ after …Na5",
+  "it-ulv": "Retreat to f1 after …b5",
+  "it-liver": "Sacrifice on f7 with Nxf7",
+  "it-lolli": "Play d4 instead of Nxf7",
+  "it-trax": "Answer …Bc5 with Bxf7+",
+  "it-blackburne": "Take on d4 with Nxd4",
+  "it-rousseau": "Meet …f5 with d4",
+  "it-evans": "After …Ba5, push d4",
+  "it-evans2": "After …Bc5, push d4",
+  "it-decline": "Chase …Bb6 with a4",
+  "it-hungary": "Meet …Be7 with d4",
+  "it-paris": "Recapture with Nxd4",
+  "it-early": "Play Nc3, then Nd5",
+  "caro-0": "Play …c6, then …d5",
+  "caro-1-full": "Meet e5 with …Bf5",
+  "caro-2-full": "Attack the knight with Bb5",
+  "spanish-0": "Pin the knight with Bb5",
+  "spanish-1-full": "Meet …a6 with Ba4",
+  "spanish-2-full": "Castle after …Nf6",
+  "sicilian-0": "Play …c5, then …d6",
+  "sicilian-1-full": "Prepare …Bg7 with …g6",
+  "sicilian-2-full": "Play …a6, then …e5"
+};
 for(const c of courses)for(const l of c.chapters){
+ l.variation=l.title;
+ l.title=lessonNames[l.id]||l.title;
  l.moves=l.path.split(' ');
  l.name='Course · '+l.title;
 }
