@@ -462,3 +462,30 @@ body:has(.academy #stage) main{padding-top:max(6px,env(safe-area-inset-top));pad
 .pips span{background:#135548;color:white;border-radius:10px;padding:6px 9px}
 .pips .retried{background:#ffda87;color:#443009}
 #mixCourse,#againMix{width:100%;margin-top:14px}
+body:has(.walk) .mast{display:none}
+body:has(.walk) main{padding-top:max(10px,env(safe-area-inset-top))}
+.walk{max-width:420px;margin:auto}
+.walk header{padding:clamp(10px,3svh,24px) 6px 14px}
+.walk header h1{font:650 clamp(1.65rem,7.5vw,2.2rem)/1.12 Georgia,serif;margin:0 0 10px;letter-spacing:-.035em}
+.walk header p{font-size:.98rem;line-height:1.4;color:var(--soft);margin:0;max-width:32ch}
+.trail24{--pitch:clamp(88px,14svh,120px);padding-left:10px;isolation:isolate}
+.stop24{display:flex;align-items:center;text-align:left;text-decoration:none;color:var(--ink);position:relative;height:var(--pitch);width:100%;background:none;border:0;padding:0;gap:19px;cursor:pointer}
+.stop24:nth-child(even){margin-left:46px;width:calc(100% - 46px)}
+.stop24 svg{position:absolute;left:30px;top:50%;width:46px;height:100%;overflow:visible;z-index:-1}
+.stop24:nth-child(even) svg{left:-16px;transform:scaleX(-1)}
+.stop24 path{stroke:var(--soft);stroke-opacity:.5;fill:none;stroke-width:3px;stroke-linecap:round;stroke-dasharray:1 8;vector-effect:non-scaling-stroke}
+.stop24.passed path{stroke:var(--navy);stroke-dasharray:none}
+.stone{display:grid;place-items:center;border-radius:50%;width:60px;height:60px;flex:none;background:var(--card);border:2px solid var(--line);font:650 1.14rem system-ui;color:var(--soft);box-shadow:0 4px 0 var(--line)}
+.passed .stone{color:var(--navy);border-color:var(--navy)}
+.here .stone{color:#11372b;background:#83edc4;border-color:#9cf9d5;box-shadow:0 4px 0 #38896f,0 0 0 8px #5ddcaf21}
+.stopText{display:grid;gap:4px}
+.stopText b{font:650 1.06rem/1.2 system-ui;letter-spacing:-.025em}
+.stopText small{font-size:.86rem;line-height:1.25;color:var(--soft)}
+.here small{color:var(--navy);font-weight:650}
+.stop24:disabled{opacity:.64;cursor:default}
+.stop24:active .stone{transform:translateY(2px)}
+.walk>.link{display:inline-block;margin:10px 8px}
+@media(max-width:355px){.stop24{gap:14px}.stopText b{font-size:.98rem}.stopText small{font-size:.8rem}}
+.here .stone::before{content:'';margin-left:5px;border:10px solid transparent;border-left:16px solid currentColor;border-right:0}
+.walk .plan{margin:0 6px}
+.walk .plan .link{display:block;margin-top:6px}

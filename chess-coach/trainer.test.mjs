@@ -58,3 +58,11 @@ test('Clean recalls space reviews apart, assisted drills reset the interval',()=
  assert.equal(schedule(first,true,0).due,3*86400000);
  assert.equal(schedule(first,false,0).due,600000);
 });
+
+test('Every guided variation has depth and a note for every new player move',()=>{
+ for(const c of courses)for(const l of c.chapters.slice(1)){
+  assert.ok(l.moves.length>=15);
+  assert.equal(l.moves.length-l.notes.length,c.chapters[0].moves.length+1);
+  assert.ok(l.notes.every(note=>note.trim().length>0));
+ }
+});

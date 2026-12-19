@@ -1,4 +1,4 @@
-import {courses,schedule} from './courses.js?v=23';
+import {courses,schedule} from './courses.js?v=24';
 import {catalog,bookMove} from './book.js?v=21';
 import {Chess} from './lib/chess.js';
 import {Board} from './board.js';
@@ -113,6 +113,8 @@ function history(line){
 }
 function brief(line,i){
  const m=history(line)[i];
+ const written=line.notes?.[i-line.moves.length+line.notes.length];
+ if(written)return written;
  const note=ideas[key(line,i)]||explanation(m,line.moves.slice(i)).why;
  return note.split(/(?<=[.!?])\s/)[0];
 }
@@ -122,13 +124,14 @@ const popular=featured.map(n=>searchIndex.find(x=>x.name.slice(4)===clean(n)||x.
 export function trainer(view,{esc,save,progress,back}){
  let path='';
  try{path=decodeURIComponent(location.hash.slice('#openings/'.length))}catch{}
+ if(/^lesson-(italian|caro|spanish|sicilian)-[12]$/.test(path))path+='-full';
  const course=courses.find(c=>path==='course-'+c.id||c.chapters.some(l=>path==='lesson-'+l.id));
  const chapter=course?.chapters.find(l=>path==='lesson-'+l.id);
  const current=chapter||course?.chapters[0]||catalog.find(l=>l.path===path);
  const learned=new Set(progress._moves||[]);
  const recent=catalog.filter(l=>progress[l.path]).sort((a,b)=>progress[b.path].time-progress[a.path].time);
  const $=s=>view.querySelector(s);
- let round=0,board,queue,phase,assisted,errors,total,chunk,practice;
+ let round=0,board,queue,phase,assisted,errors,total,practice,activeLine;
  const familyLines=current?catalog.filter(l=>family(l)===family(current)):[];
  const related=current?[...new Set([...catalog.filter(l=>l.path.startsWith(path+' ')),...familyLines,...catalog.filter(l=>l.moves[0]===current.moves[0])])].filter(l=>l!==current):[];
  view.innerHTML='<section class="busy academy"></section>';
@@ -189,14 +192,32 @@ export function trainer(view,{esc,save,progress,back}){
   $('#againMix').onclick=mix;
  }
 
+ function route(title,subtitle,steps){
+  screen(head(side==='w'?'Play White':'Play Black')+`
+   <div class="walk">
+    <header><h1>${esc(title)}</h1><p>${esc(subtitle)}</p></header>
+    <div class="trail24">${steps.map(({href,id,done,active,title,note,disabled},i)=>{
+     const tag=href?'a':'button';
+     return `<${tag} ${href?'href="'+href+'"':'type="button"'} ${id?'id="'+id+'"':''} ${disabled?'disabled':''} class="stop24 ${active?'here':''} ${done?'passed':''}" ${active?'aria-current="step"':''}>
+      ${i+1<steps.length?'<svg aria-hidden="true" viewBox="0 0 100 100" preserveAspectRatio="none"><path d="M 0 0 C 0 58 100 42 100 100"/></svg>':''}
+      <span class="stone">${active?'':done?'✓':i===3?'⚑':i+1}</span>
+      <span class="stopText"><b>${esc(title)}</b><small>${esc(note)}</small></span>
+     </${tag}>`;
+    }).join('')}</div>
+   </div>`);
+ }
  function roadmap(){
-  const target=due(course)[0]||course.chapters.find(l=>!records[l.id])||course.chapters[0];
-  screen(head('Course')+`<h1>${esc(course.name)}</h1><p class="soft">${esc(course.goal)}</p>
-    <a class="courseLead" href="${chapterLink(target)}"><small>${due(course).length?'Review due':completed(course)===3?'Revisit':completed(course)?'Continue':'Start here'} · Play ${side==='w'?'White':'Black'}</small><strong>${esc(target.title)} →</strong></a>
-    <div class="path23">${course.chapters.map((l,i)=>`<a href="${chapterLink(l)}"><b>${records[l.id]?'✓':i+1}</b><span>${esc(l.title)}<small>${records[l.id]?(records[l.id].due<=Date.now()?'Review due':'Review '+new Date(records[l.id].due).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})):stepSet(l,side).length+' moves'}</small></span>›</a>`).join('')}</div>
-    ${completed(course)>=2?'<button class="btn" id="mixCourse">Mix learned positions</button>':''}
-    <a class="link" href="#openings">All openings</a>`);
-  if($('#mixCourse'))$('#mixCourse').onclick=mix;
+
+  const target=course.chapters.find(l=>!records[l.id])||due(course)[0];
+  const steps=course.chapters.map((l,i)=>{
+   const done=!!records[l.id],active=target===l;
+   const prefix=done?(records[l.id].due<=Date.now()?'Review now':'Completed'):active?(i?'Continue':'Start here'):i?'Variation':'Introduction';
+   return {href:chapterLink(l),title:l.title,done,active,note:prefix+' · '+stepSet(l,side).length+' moves'};
+  });
+  const locked=completed(course)<2;
+  steps.push({id:'mixCourse',title:'Mix the positions',note:locked?'Finish two lessons to unlock':'Recognize the line from the board',disabled:locked,active:!target});
+  route(course.name,course.goal,steps);
+  $('#mixCourse').onclick=mix;
  }
  function startCourse(){
   if(!chapter)return roadmap();
@@ -204,23 +225,13 @@ export function trainer(view,{esc,save,progress,back}){
   const prior=course.chapters.filter(l=>l!==chapter&&records[l.id]);
   const fresh=cards.filter(t=>!prior.some(l=>key(l,t.i)===key(chapter,t.i)));
   const lessonCards=fresh.length?fresh:cards;
-  const start=lessonCards[0].i;
-  const last=history(chapter)[start-1];
-  screen(head('Chapter '+(course.chapters.indexOf(chapter)+1),true)+`<h1>${esc(chapter.title)}</h1>
-   <div id="stage"></div><div id="bubble"><strong>${last?'After '+esc(last.san):'White to move'}</strong> ${esc(chapter.goal)}</div>
-   <button class="btn main" id="take">${records[chapter.id]?'Review from memory':'Learn as '+(side==='w'?'White':'Black')}</button>
-   ${records[chapter.id]?'<button class="link" id="studyAgain">Study again</button>':''}`);
-  $('#exit').onclick=()=>location.hash=courseLink(course);
-  board=new Board($('#stage'),{orientation:side});board.updateBalance=()=>{};
-  board.show(history(chapter)[start].before,{marks:last?{[last.from]:'last',[last.to]:'last'}:{}});
-  const study=()=>begin('Learn',lessonCards);
-  $('#take').onclick=records[chapter.id]?drill:study;
-  if($('#studyAgain'))$('#studyAgain').onclick=study;
+  if(records[chapter.id])return drill();
+  begin('Learn',lessonCards);
  }
  function checkPlan(){
   const final=history(chapter).at(-1);
   screen(head('Check the idea',true)+`<div id="stage"></div><div id="bubble" role="status">${esc(chapter.question)}</div><div id="quiz"></div>`);
-  $('#exit').onclick=startCourse;
+  $('#exit').onclick=hub;
   board=new Board($('#stage'),{orientation:side});board.updateBalance=()=>{};
   board.show(final.before);
   const choices=[chapter.right,chapter.wrong];
@@ -257,6 +268,8 @@ export function trainer(view,{esc,save,progress,back}){
     <button class="link" id="redo">Repeat drill</button>`);
   $('#exit').onclick=()=>location.hash=courseLink(course);
   $('#redo').onclick=drill;
+  $('#redo').insertAdjacentHTML('afterend','<button class="link" id="studyAgain">Relearn</button>');
+  $('#studyAgain').onclick=()=>begin('Learn',stepSet(chapter,side));
  }
  if(course){side=course.side;return startCourse()}
  if(!current){
@@ -276,25 +289,31 @@ export function trainer(view,{esc,save,progress,back}){
   return `<button id="${id}" class="square" ${disabled?'disabled':''}><i>${glyph}</i><b>${esc(title)}</b><span>${esc(sub)}</span></button>`;
  }
  function hub(){
-  if(course)return startCourse();
+  if(course){location.hash=courseLink(course);return}
+
+  const variants=related.filter(l=>l.path.startsWith(path+' ')&&l.moves.length>=13);
+  const continuation=variants.find(l=>stepSet(l,side).some(t=>!learned.has(key(l,t.i))))||variants[0];
+  const extended=current.moves.length<9&&continuation;
+  const studyLine=extended||current;
+  const cards=stepSet(studyLine,side);
+  const done=cards.every(t=>learned.has(key(studyLine,t.i)));
   const courseMatch=courses.find(c=>short(current).startsWith(c.name));
-  const cards=stepSet(current,side),done=cards.filter(t=>learned.has(key(current,t.i))).length;
-  screen(head(current.name.slice(0,3))+`<h1>${esc(short(current))}</h1>
-    ${courseMatch?'<a class="guideLink" href="'+courseLink(courseMatch)+'">Guided course · '+completed(courseMatch)+'/3 chapters →</a>':''}
-    <div class="switcher"><button id="white"  aria-pressed="${side==='w'}">♙ White</button><button id="black" aria-pressed="${side==='b'}" ${current.moves.length===1?'disabled':''}>♟ Black</button></div>
-    <div class="squareGrid">
-    ${action('study','♞',done&&done<cards.length?'Continue':'Learn',done+' / '+cards.length+' moves')}
-    ${action('recall','↻','Recall','This line')}
-    ${action('shuffle','⤨','Shuffle','Whole opening')}
-    ${action('lines','⑂','Variations','Explore lines')}</div>
-    <details class="plan"><summary>Opening plan</summary><p>${esc(themes.find(([re])=>re.test(current.name))?.[1]||'Compare central control, piece activity and king safety before each exchange.')}</p>
-    ${esc(current.moves.map((s,i)=>i%2?s:label(i,s)).join(' '))}</details>`);
-  $('#white').onclick=()=>{side='w';hub()};
-  $('#black').onclick=()=>{side='b';hub()};
-  $('#study').onclick=()=>{
-   const first=cards.findIndex(t=>!learned.has(key(current,t.i)));
-   lesson(first<0?0:Math.floor(first/3)*3);
-  };
+  const steps=[
+   {id:'study',title:done?'Revisit the line':extended?'Learn a main line':'Learn the line',note:(extended?short(extended).split(': ').at(-1)+' · ':'')+cards.length+' moves',active:!done,done},
+   {id:'recall',title:'Play from memory',note:'Recall all '+cards.length+' moves',active:done},
+   continuation&&!extended?{href:link(continuation),title:'Go deeper',note:short(continuation).split(': ').at(-1)+' · '+stepSet(continuation,side).length+' moves'}:
+   {id:'lines',title:'Explore variations',note:'See other replies'},
+   {id:'shuffle',title:'Mix the positions',note:'Practice across the opening'}
+  ];
+  route(short(current),current.name.slice(0,3),steps);
+  $('.labTop strong').innerHTML=`<button class="link" id="switchSide" ${current.moves.length===1?'disabled':''}>${side==='w'?'White':'Black'} ⇄</button>`;
+  $('.walk header p').textContent=current.name.slice(0,3);
+  $('.walk').insertAdjacentHTML('beforeend',`<details class="plan"><summary>Opening plan</summary><p>${esc(themes.find(([re])=>re.test(current.name))?.[1]||'Watch which central pawn exchanges open a file toward the king.')}</p>${esc(current.moves.map((s,i)=>i%2?s:label(i,s)).join(' '))}${extended?'<button class="link" id="exact">Practice just these moves</button>':''}</details>`);
+  if($('#exact'))$('#exact').onclick=()=>begin('Recall',stepSet(current,side));
+  $('#switchSide').onclick=()=>{side=side==='w'?'b':'w';hub()};
+  if(continuation&&!extended) $('.walk').insertAdjacentHTML('beforeend','<button class="link" id="lines">All variations</button>');
+  if(courseMatch)$('.walk').insertAdjacentHTML('beforeend','<a class="link" href="'+courseLink(courseMatch)+'">Guided course →</a>');
+  $('#study').onclick=()=>{practice=cards;begin('Learn',cards)};
   $('#recall').onclick=()=>begin('Recall',cards);
   $('#shuffle').onclick=shuffle;
   $('#lines').onclick=lines;
@@ -312,15 +331,15 @@ export function trainer(view,{esc,save,progress,back}){
    $('#'+type).onclick=()=>{begin('Shuffle',batch.slice(0,8))};
   }
  }
- function lesson(start){
-  chunk=start;
-  practice=stepSet(current,side).slice(start,start+3);
-  begin('Learn',practice);
- }
  function begin(mode,cards){
+  activeLine=cards[0].line;
   phase=mode;queue=cards.slice();total=queue.length;errors=0;
   screen(head(mode,true)+`<div id="caption"></div><progress max="${total}" value="0"></progress><div id="stage"></div><div id="bubble" role="status" aria-live="polite"></div><div id="buttons"></div>`);
   $('#exit').onclick=phase==='Recognize'?roadmap:hub;
+  if(phase==='Learn'&&chapter&&!back){
+   $('.labTop span').innerHTML='<button class="link" id="goal">Goal</button>';
+   $('#goal').onclick=()=>say('Plan',chapter.goal);
+  }
   board=new Board($('#stage'),{orientation:side});
   board.updateBalance=()=>{};
   if(side==='b'&&phase!=='Shuffle'&&phase!=='Recognize'&&queue[0].i===1){
@@ -395,15 +414,15 @@ export function trainer(view,{esc,save,progress,back}){
   if(phase==='Recognize')return mixResult();
   if(course)return phase==='Learn'?checkPlan():report();
   if(phase==='Learn')return begin('Practice',practice);
-  const more=phase==='Practice'&&chunk+practice.length<stepSet(current,side).length;
-  if(phase!=='Shuffle')save(path,{time:Date.now(),mode:side,result:'Recalled'});
-  const next=related.find(l=>family(l)===family(current)&&l.moves.length>(side==='b'?1:0)&&stepSet(l,side).some(t=>!learned.has(key(l,t.i))));
+
+  if(phase!=='Shuffle')save(activeLine.path,{time:Date.now(),mode:side,result:'Recalled'});
+  const next=related.find(l=>l.path.startsWith(path+' ')&&l.moves.length>=13&&stepSet(l,side).some(t=>!learned.has(key(l,t.i))))||related.find(l=>family(l)===family(current)&&l.moves.length>(side==='b'?1:0)&&stepSet(l,side).some(t=>!learned.has(key(l,t.i))));
   screen(head('Complete',true)+`<h1>${total} / ${total} recalled</h1><p class="soft">${errors?'All misses cleared.':'Round complete.'}</p>
-    <div class="squareGrid">${action('forward','→',more?'Next lesson':phase==='Shuffle'?'Shuffle again':next?'New line':'Explore lines',more?'Keep going':phase==='Shuffle'?'Choose a pool':next?short(next):'Choose a variation')}
+    <div class="squareGrid">${action('forward','→',phase==='Shuffle'?'Shuffle again':next?'New line':'Explore lines',phase==='Shuffle'?'Choose a pool':next?short(next):'Choose a variation')}
     ${action('repeat','↻','Recall again','This line')}${action('mix','⤨','Shuffle','Whole opening')}${action('browse','⑂','Variations')}</div>`);
   $('#exit').onclick=hub;
-  $('#forward').onclick=()=>{if(more)lesson(chunk+3);else if(phase==='Shuffle')shuffle();else if(next)location.hash=link(next);else lines()};
-  $('#repeat').onclick=()=>begin('Recall',stepSet(current,side));
+  $('#forward').onclick=()=>{if(phase==='Shuffle')shuffle();else if(next)location.hash=link(next);else lines()};
+  $('#repeat').onclick=()=>begin('Recall',stepSet(phase==='Shuffle'?current:activeLine,side));
   $('#mix').onclick=shuffle;$('#browse').onclick=lines;
  }
  hub();
