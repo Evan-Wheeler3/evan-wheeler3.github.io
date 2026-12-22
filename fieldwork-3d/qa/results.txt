@@ -1,0 +1,18 @@
+Cloud Chromium, software WebGL 2 (SwiftShader), Medium
+Opening views including first shadow pass, renderer.info.render
+
+Courtyard portrait 390 x 844   45 draws     829,904 triangles
+Woodland landscape 640 x 380  178 draws   2,477,901 triangles
+Workshop landscape 640 x 380   58 draws     895,879 triangles
+
+Before mesh simplification and welder draw consolidation, same landscape views
+Woodland 178 draws, 3,410,586 triangles
+Workshop 409 draws, 1,122,295 triangles
+
+Short software-rendered courtyard sample with statistics on, 390 x 844
+5 requestAnimationFrame intervals in 8.909 seconds, about 0.56 FPS.
+This sample measures the Cloud software renderer. No iPhone or physical GPU was available.
+
+Passed keyboard, joystick, elevation, camera drag and pinch input logic checks.
+Passed the mobile viewport settings toggle and in-app Courtyard to Workshop switch.
+Captured three views of each scene with Playwright and one portrait courtyard view.

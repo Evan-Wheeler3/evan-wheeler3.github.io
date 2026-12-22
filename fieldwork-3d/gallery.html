@@ -1,0 +1,15 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Fieldwork | Render captures</title>
+<style>body{font:16px/1.5 system-ui;color:#f7f3ea;background:#151715;max-width:1300px;padding:20px;margin:auto}section{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:14px}img{display:block;width:100%;border-radius:8px}a{color:#e9ca99;text-decoration:none}h2{font-weight:500}p{color:#bcb9af}</style>
+<h1>Fieldwork</h1><p>Chromium WebGL 2 captures at 640 × 380. Tap a scene name to enter it or a capture to see it full size.</p>
+<script>
+for (const [i,title] of ['Courtyard','Woodland','Workshop'].entries()){
+ const group=document.createElement('section')
+ const label=document.createElement('h2')
+ label.innerHTML='<a href="./#'+i+'">'+title+' ↗</a>'
+ document.body.append(label,group)
+ for(let j=0;j<3;j++){
+ const url='screens/shot'+i+j+'.png'
+ group.insertAdjacentHTML('beforeend','<a href="'+url+'"><img src="'+url+'" alt="'+title+' view '+(j+1)+'"></a>')
+ }
+}
+</script>
